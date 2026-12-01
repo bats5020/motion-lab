@@ -39,6 +39,7 @@ tools/              各ツール（基本は単体HTML、egg-glass/ はモジュ
 | [U19 Vortex](tools/u19-vortex.html) | raster | 中心へ吸い込まれていく渦のループ背景（WebGL・MSI 2024の配信背景の動き）。U19ミラー黒寄りのサーモ配色（Thermal Flowと同じB-Spline・OKLab補間）、腕の数・巻き・うねり・中心の穴・外周の明るさ、吸い込み／回転の回数（整数なので継ぎ目なし）、蓋絵の座布団プレビュー、設定URL共有。1920×1080・30fpsのMP4（H.264・WebCodecs）をコマ送りで書き出し、PNG（[設計メモ](docs/u19-vortex.md)） |
 | [U19 Bracket](tools/u19-bracket.html) | motion | U19eスポーツ選手権2026のトーナメント表（LoL／VALORANT・A〜Dブロックと準決勝4チーム）。勝敗を選ぶと勝ち残りチームの線だけが白く伸び、敗退チームはグレーに。1920×1080のJPGを日付入りで書き出し。勝敗はブラウザに保存。中身は暗号化してあり、ID・パスワードで開く |
 | [Flame Transition](tools/flame-transition.html) | motion | サーモカラーの炎で画面を覆ってシーンA→Bへ切り替えるトランジション（WebGL）。炎の種類「U19 渦（スティンガー）」で、U19 Vortex と同じ渦が外から巻き込んで覆い、溶けるように中心へ消えるスティンガーにもなる（`?style=vortex` で最初から）。渦・一方向・両側から、映像同士／ロゴ出し、U19系の配色、タイムライン、炎だけの透過レイヤー、ロスレスMOV／MP4（[設計メモ](docs/flame-transition.md)） |
+| [Sponsor Frame](tools/sponsor-frame.html) | motion | 枠の中でスポンサーロゴを順番にフェードで出す配信用フレーム（After Effects で作っていたものの置き換え）。枠とロゴをドロップ（フォルダごと可）、並べ替え・削除、大きさと位置、1枚あたりの秒数。500×200・60fps の MP4（H.264・無音のAAC音声つき、WebCodecs でコマ送り）を書き出し、設定はJSONで保存・読み込み。素材はブラウザ内だけで使い、リポジトリには置かない（[設計メモ](docs/sponsor-frame.md)） |
 | [Wireframe](tools/wireframe.html) | motion | ジオメトリックなワイヤーフレーム系モーショングラフィック |
 
 ## シーン（案件用のアニメーション）

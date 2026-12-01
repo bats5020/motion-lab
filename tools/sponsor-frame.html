@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sponsor Frame — MOTION LAB</title>
+<link rel="stylesheet" href="../shared/tokens.css">
+<style>
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:12px/1.5 "Noto Sans JP",system-ui,sans-serif}
+  .app{display:grid;grid-template-columns:minmax(0,1fr) 380px;height:100vh}
+  .stage{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px 24px 44px;min-width:0}
+  .frame{position:relative;width:100%;max-width:1000px;aspect-ratio:5/2}
+  #cv{width:100%;height:100%;display:block;background:#000;border:1px solid var(--line)}
+  .empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--subtext);pointer-events:none;padding:16px}
+  .bar{display:flex;align-items:center;gap:10px;width:100%;max-width:1000px;font:11px/1 var(--font-mono);color:var(--subtext)}
+  .bar input[type=range]{flex:1;accent-color:var(--accent)}
+  .bar button{min-width:64px}
+  .meta{width:100%;max-width:1000px;color:var(--faint);font:11px/1.5 var(--font-mono)}
+  aside{background:var(--panel);border-left:1px solid var(--line);display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0}
+  .head{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+  .head h1{font:700 13px/1.2 var(--font-mono);letter-spacing:.1em;margin:0}
+  .head p{margin:4px 0 0;color:var(--subtext);font-size:11px}
+  .scroll{overflow-y:auto;padding:4px 16px 20px}
+  .grp{border-top:1px solid var(--line);padding:10px 0 8px}
+  .grp:first-child{border-top:0}
+  .grp>h2{font:600 10px/1 var(--font-mono);letter-spacing:.12em;color:var(--subtext);margin:4px 0 9px;text-transform:uppercase}
+  .row{display:grid;grid-template-columns:120px minmax(0,1fr);gap:8px;align-items:center;margin:6px 0}
+  .btns{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+  button,select,input[type=number]{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font:inherit}
+  button,select{cursor:pointer}
+  button:hover:not(:disabled),select:hover{border-color:var(--line-hover)}
+  button:disabled{opacity:.45;cursor:default}
+  button:focus-visible,input:focus-visible,.logo:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  input[type=number]{width:100%;padding:5px 6px;font:11px/1.2 var(--font-mono)}
+  .pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  .pri:hover:not(:disabled){filter:brightness(1.1)}
+  .note{color:var(--faint);font-size:11px;margin:4px 0}
+  .warn{color:#e6b45a;font-size:11px;margin:4px 0}
+  .drop{border:1px dashed var(--line-hover);border-radius:8px;padding:12px;text-align:center;color:var(--subtext)}
+  body.dragging .drop{border-color:var(--accent);background:var(--accent-soft);color:var(--text)}
+  .framebox{display:flex;align-items:center;gap:8px;margin:8px 0 2px;min-height:28px}
+  .framebox span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #logos{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+  .logo{border:1px solid var(--line);border-radius:8px;background:var(--panel2);padding:7px 8px;display:grid;grid-template-columns:54px minmax(0,1fr);gap:8px;cursor:pointer}
+  .logo.sel{border-color:var(--accent)}
+  .logo.missing{opacity:.6}
+  .logo.over{box-shadow:0 -2px 0 var(--accent)}
+  .logo .th{width:54px;height:38px;background:#000 center/contain no-repeat;border-radius:4px;border:1px solid var(--line)}
+  .logo .nm{display:flex;gap:6px;align-items:center;margin-bottom:5px}
+  .logo .nm b{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .logo .nm i{font:normal 10px/1 var(--font-mono);color:var(--subtext)}
+  .logo .nm button{padding:2px 7px;font-size:11px;line-height:1.3}
+  .logo .nums{display:grid;grid-template-columns:1.2fr 1fr 1fr auto;gap:5px;align-items:end}
+  .logo .nums label{display:grid;gap:2px;font:10px/1 var(--font-mono);color:var(--subtext)}
+  .logo .nums button{padding:5px 7px;font-size:11px}
+  .foot{border-top:1px solid var(--line);padding:12px 16px}
+  .foot .pri{width:100%;padding:9px}
+  #exportNative{display:none;margin-top:8px}
+  #exportNative.show{display:block}
+  .chk{display:flex;gap:6px;align-items:center;margin:6px 0;color:var(--text)}
+  #exStatus{color:var(--subtext);font-size:11px;min-height:1em;margin-top:6px}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:8px 14px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:10}
+  .toast.on{opacity:1}
+  @media(max-width:900px){.app{grid-template-columns:1fr;height:auto}aside{border-left:0;border-top:1px solid var(--line)}}
+</style>
+<!-- ML_EXPORT_ASSETS_BEGIN -->
+<link rel="stylesheet" href="../shared/export-workbench.css">
+<script src="../shared/export-workbench.js" defer></script>
+<!-- ML_EXPORT_ASSETS_END -->
+<!-- MP4 マルチプレクサ（バージョン固定・SRI 付き）。読み込めないときは書き出しだけ止まり、プレビューは動く -->
+<script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.js" integrity="sha384-wr0AQH9RBAKio/g7bHM5245MBCU5B/b0Y9u42cTxRYQQJXKEijZvWEJKL9JG26hs" crossorigin="anonymous" defer></script>
+</head>
+<body>
+<a href="../index.html" id="mlab-home" title="MOTION LAB ホームへ" style="position:fixed;bottom:12px;left:12px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:rgba(10,10,12,.72);border:1px solid rgba(255,255,255,.16);color:#e6e6ef;font:600 11px/1 ui-monospace,'SF Mono',Menlo,monospace;letter-spacing:.08em;text-decoration:none;opacity:.55;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);transition:opacity .15s" onmouseover="this.style.opacity=1" onmouseout="this.style.opacity=.55">&#9670; MOTION LAB</a>
+<div class="app">
+  <main class="stage">
+    <div class="frame">
+      <canvas id="cv" width="500" height="200" aria-label="プレビュー"></canvas>
+      <div class="empty" id="empty">枠の画像・ロゴ・設定JSON（またはそれらが入ったフォルダ）を<br>このウィンドウにドロップしてください</div>
+    </div>
+    <div class="bar">
+      <button type="button" id="play">▶ 再生</button>
+      <input type="range" id="seek" min="0" max="0" step="1" value="0" aria-label="再生位置">
+      <span id="time">0.00 / 0.00 秒</span>
+    </div>
+    <div class="meta" id="meta"></div>
+  </main>
+  <aside>
+    <div class="head">
+      <h1>SPONSOR FRAME</h1>
+      <p>枠の中でロゴを順番にフェードで出す配信用フレーム。500×200・60fps の MP4 にします。</p>
+    </div>
+    <div class="scroll">
+      <section class="grp">
+        <h2>素材</h2>
+        <div class="drop">ここ（ウィンドウのどこでも）にドロップ<br>枠・ロゴ・設定JSON をまとめて、フォルダごとでも</div>
+        <div class="framebox"><span id="frameName">枠：まだありません</span><button type="button" id="pickFrame">枠を選ぶ</button></div>
+        <div class="warn" id="frameWarn" hidden></div>
+        <div class="btns"><button type="button" id="pickLogos">ロゴを追加</button></div>
+        <p class="note">500×200 の画像は枠、それ以外はロゴとして読み込みます（PNG / JPG / WebP）。素材はこのブラウザの中だけで使い、どこにも送りません。</p>
+        <input type="file" id="fileFrame" accept="image/png,image/jpeg,image/webp" hidden>
+        <input type="file" id="fileLogos" accept="image/png,image/jpeg,image/webp" multiple hidden>
+        <input type="file" id="fileJson" accept="application/json,.json" hidden>
+      </section>
+      <section class="grp">
+        <h2>ロゴ（上から順に表示）</h2>
+        <ul id="logos"></ul>
+        <p class="note" id="logosNote">ロゴをドロップすると、ここに並びます。行をドラッグ、または ↑↓ で並べ替え。</p>
+      </section>
+      <section class="grp">
+        <h2>タイミング</h2>
+        <div class="row"><label for="sec">1枚あたりの秒数</label><input type="number" id="sec" min="0.5" max="60" step="0.5" value="5"></div>
+        <div class="row"><label for="fade">フェードの秒数</label><input type="number" id="fade" min="0" max="10" step="0.1" value="0.5"></div>
+        <p class="note">各ロゴは、フェードイン → そのまま表示 → フェードアウト。フェードは直線（リニア）で、切り替わりの瞬間は枠だけになります。</p>
+      </section>
+      <section class="grp">
+        <h2>設定</h2>
+        <div class="btns"><button type="button" id="saveJson">設定JSONを保存</button><button type="button" id="loadJson">設定JSONを読み込む</button></div>
+        <p class="note">並び順・大きさ・位置・秒数を保存します。画像そのものは入りません（ファイル名で結びつけます）。</p>
+      </section>
+    </div>
+    <div class="foot">
+      <button type="button" class="pri" id="mlExport">書き出す</button>
+      <div id="exportNative">
+        <div class="btns"><button type="button" id="btnMp4">● MP4 を書き出す</button></div>
+        <label class="chk" id="audioRow"><input type="checkbox" id="audio" checked> 無音の音声トラックを入れる（AAC・48kHz・ステレオ）</label>
+      </div>
+      <div id="exStatus" role="status" aria-live="polite"></div>
+    </div>
+  </aside>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+/* SF_CORE_BEGIN — 画面に触らない計算だけ（tests/sponsor-frame.test.cjs がここを読む） */
+const SFCore=(()=>{
+  const W=500,H=200,FPS=60;
+  const DEFAULTS={secondsPerLogo:5,fadeSeconds:0.5,fitWidth:296,fitHeight:130};
+  const segFrames=(sec,fps=FPS)=>Math.max(1,Math.round(sec*fps));
+  const fadeFrames=(fade,n,fps=FPS)=>Math.max(0,Math.min(Math.floor(n/2),Math.round(fade*fps)));
+  /* k コマ目の不透明度。0コマ目は 0（枠だけ）、f コマ目で 1、最後の f コマで直線的に 0 へ */
+  const opacityAt=(k,n,f)=>f<=0?1:Math.max(0,Math.min(1,k/f,(n-k)/f));
+  const locate=(frame,count,n)=>{const index=Math.min(count-1,Math.floor(frame/n));return {index,k:frame-index*n};};
+
+  /* 1方向ぶんの重み。縮小は「出力1画素が覆う元画像の面積」の平均（面積平均）、拡大はバイリニア */
+  function axisWeights(nSrc,s,pos0,d0,d1){
+    const n=d1-d0,start=new Int32Array(n),len=new Int32Array(n),off=new Int32Array(n),w=[];
+    for(let i=0;i<n;i++){
+      const X=d0+i;off[i]=w.length;
+      if(s<=1){
+        const lo=(X-pos0)/s,hi=(X+1-pos0)/s,a=Math.max(lo,0),b=Math.min(hi,nSrc);
+        if(b<=a)continue;
+        const j0=Math.floor(a),j1=Math.min(nSrc,Math.ceil(b));start[i]=j0;
+        for(let j=j0;j<j1;j++)w.push(Math.max(0,(Math.min(b,j+1)-Math.max(a,j))/(hi-lo)));
+        len[i]=j1-j0;
+      }else{
+        const c=(X+.5-pos0)/s-.5,j=Math.floor(c),t=c-j;
+        if(j>=0&&j<nSrc){start[i]=j;w.push(1-t);if(j+1<nSrc)w.push(t);}
+        else if(j===-1&&nSrc>0){start[i]=0;w.push(t);}
+        len[i]=w.length-off[i];
+      }
+    }
+    return {start,len,off,w:Float32Array.from(w)};
+  }
+
+  /* 元画像（ストレートアルファ RGBA 8bit）を、倍率 s・中心 (cx,cy) で W×H の中に置いたレイヤーを作る。
+     返り値の data は [R,G,B（0–255・アルファ乗算済み）, A（0–1）] の Float32 */
+  function resampleLayer(src,s,cx,cy,outW=W,outH=H){
+    const x0=cx-src.w*s/2,y0=cy-src.h*s/2;
+    const dx0=Math.max(0,Math.floor(x0)),dx1=Math.min(outW,Math.ceil(x0+src.w*s));
+    const dy0=Math.max(0,Math.floor(y0)),dy1=Math.min(outH,Math.ceil(y0+src.h*s));
+    if(!(s>0)||dx1<=dx0||dy1<=dy0)return {x:0,y:0,w:0,h:0,data:new Float32Array(0)};
+    const wx=axisWeights(src.w,s,x0,dx0,dx1),wy=axisWeights(src.h,s,y0,dy0,dy1);
+    const dw=dx1-dx0,dh=dy1-dy0,d=src.data;
+    let r0=src.h,r1=0;
+    for(let i=0;i<dh;i++)if(wy.len[i]){r0=Math.min(r0,wy.start[i]);r1=Math.max(r1,wy.start[i]+wy.len[i]);}
+    if(r1<=r0)return {x:dx0,y:dy0,w:dw,h:dh,data:new Float32Array(dw*dh*4)};
+    const tmp=new Float32Array((r1-r0)*dw*4);
+    for(let y=r0;y<r1;y++){
+      const row=y*src.w*4,t=(y-r0)*dw*4;
+      for(let i=0;i<dw;i++){
+        let r=0,g=0,b=0,a=0;const st=wx.start[i],n=wx.len[i],o=wx.off[i];
+        for(let k=0;k<n;k++){const p=row+(st+k)*4,al=d[p+3];if(!al)continue;const ww=wx.w[o+k]*al;r+=d[p]*ww;g+=d[p+1]*ww;b+=d[p+2]*ww;a+=ww;}
+        const q=t+i*4;tmp[q]=r;tmp[q+1]=g;tmp[q+2]=b;tmp[q+3]=a;
+      }
+    }
+    const out=new Float32Array(dw*dh*4);
+    for(let j=0;j<dh;j++){
+      const st=wy.start[j],n=wy.len[j],o=wy.off[j];
+      for(let i=0;i<dw;i++){
+        let r=0,g=0,b=0,a=0;
+        for(let k=0;k<n;k++){const p=((st+k-r0)*dw+i)*4,ww=wy.w[o+k];r+=tmp[p]*ww;g+=tmp[p+1]*ww;b+=tmp[p+2]*ww;a+=tmp[p+3]*ww;}
+        const q=(j*dw+i)*4;out[q]=r/255;out[q+1]=g/255;out[q+2]=b/255;out[q+3]=Math.min(1,a/255);
+      }
+    }
+    return {x:dx0,y:dy0,w:dw,h:dh,data:out};
+  }
+
+  /* 枠（不透明 RGB）の上にロゴのレイヤーを不透明度 op で重ねる。8bit へは四捨五入 */
+  function composeRGB(frameRGB,layer,op,out,outW=W){
+    out.set(frameRGB);
+    if(!layer||!layer.w||op<=0)return out;
+    const L=layer.data;
+    for(let j=0;j<layer.h;j++){
+      let q=(j*layer.w)*4,p=((layer.y+j)*outW+layer.x)*3;
+      for(let i=0;i<layer.w;i++,q+=4,p+=3){
+        const a=L[q+3]*op;if(a<=0)continue;const k=1-a;
+        out[p]=Math.min(255,Math.floor(frameRGB[p]*k+L[q]*op+.5));
+        out[p+1]=Math.min(255,Math.floor(frameRGB[p+1]*k+L[q+1]*op+.5));
+        out[p+2]=Math.min(255,Math.floor(frameRGB[p+2]*k+L[q+2]*op+.5));
+      }
+    }
+    return out;
+  }
+
+  /* RGB → YUV 4:2:0（BT.601・リミテッドレンジ）。色差は 2×2 画素の平均から */
+  function rgbToI420(rgb,w,h,out){
+    const cw=w>>1,ch=h>>1,uo=w*h,vo=uo+cw*ch;
+    for(let i=0,p=0;i<uo;i++,p+=3)out[i]=Math.floor(16+(65.481*rgb[p]+128.553*rgb[p+1]+24.966*rgb[p+2])/255+.5);
+    for(let y=0;y<ch;y++)for(let x=0;x<cw;x++){
+      const a=((y*2)*w+x*2)*3,b=a+3,c=a+w*3,d=c+3;
+      const r=(rgb[a]+rgb[b]+rgb[c]+rgb[d])/4,g=(rgb[a+1]+rgb[b+1]+rgb[c+1]+rgb[d+1])/4,bl=(rgb[a+2]+rgb[b+2]+rgb[c+2]+rgb[d+2])/4;
+      out[uo+y*cw+x]=Math.floor(128+(-37.797*r-74.203*g+112*bl)/255+.5);
+      out[vo+y*cw+x]=Math.floor(128+(112*r-93.786*g-18.214*bl)/255+.5);
+    }
+    return out;
+  }
+
+  /* 不透明な部分の外接矩形（アルファ 8 以下は無視） */
+  function alphaBounds(src){
+    let x0=src.w,y0=src.h,x1=-1,y1=-1;const d=src.data;
+    for(let y=0;y<src.h;y++)for(let x=0,p=y*src.w*4+3;x<src.w;x++,p+=4)if(d[p]>8){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}
+    return x1<0?{x:0,y:0,w:src.w,h:src.h}:{x:x0,y:y0,w:x1-x0+1,h:y1-y0+1};
+  }
+  /* 新しく入れたロゴの初期値：見えている部分が fitWidth×fitHeight に収まる倍率、見えている部分を中央に */
+  function autoFit(src,fitW=DEFAULTS.fitWidth,fitH=DEFAULTS.fitHeight){
+    const b=alphaBounds(src),s=Math.min(1,fitW/b.w,fitH/b.h),scale=Math.max(.1,Math.round(s*1000)/10);
+    const k=scale/100,half=v=>Math.round(v*2)/2;
+    return {scale,x:half(-(b.x+b.w/2-src.w/2)*k)||0,y:half(-(b.y+b.h/2-src.h/2)*k)||0};
+  }
+
+  const num=(v,fallback,min,max)=>{const n=Number(v);return Number.isFinite(n)?Math.max(min,Math.min(max,n)):fallback;};
+  const sameName=(a,b)=>String(a).normalize('NFC')===String(b).normalize('NFC');
+  /* 設定JSON の読み取り。壊れた値は初期値に寄せ、知らない項目は無視する */
+  function parseConfig(raw){
+    const c=typeof raw==='string'?JSON.parse(raw):raw;
+    if(!c||typeof c!=='object'||!Array.isArray(c.logos))throw new Error('スポンサーフレームの設定JSONではありません');
+    return {
+      secondsPerLogo:num(c.secondsPerLogo,DEFAULTS.secondsPerLogo,.5,60),
+      fadeSeconds:num(c.fadeSeconds,DEFAULTS.fadeSeconds,0,10),
+      audio:c.audio!==false,
+      frame:typeof c.frame==='string'?c.frame:'',
+      logos:c.logos.filter(l=>l&&typeof l.file==='string'&&l.file).map(l=>({file:l.file,scale:num(l.scale,100,.1,1000),x:num(l.x,0,-2000,2000),y:num(l.y,0,-2000,2000)}))
+    };
+  }
+  function buildConfig(state){
+    return {tool:'motion-lab/sponsor-frame',version:1,width:W,height:H,fps:FPS,secondsPerLogo:state.secondsPerLogo,fadeSeconds:state.fadeSeconds,audio:!!state.audio,frame:state.frame||'',
+      logos:state.logos.map(l=>({file:l.file,scale:l.scale,x:l.x,y:l.y}))};
+  }
+  return {W,H,FPS,DEFAULTS,segFrames,fadeFrames,opacityAt,locate,axisWeights,resampleLayer,composeRGB,rgbToI420,alphaBounds,autoFit,parseConfig,buildConfig,sameName};
+})();
+/* SF_CORE_END */
+if(typeof module!=='undefined'&&module.exports)module.exports=SFCore;
+</script>
+<script>
+(()=>{
+'use strict';
+const C=SFCore,{W,H,FPS}=C;
+const $=s=>document.querySelector(s);
+const cv=$('#cv'),ctx=cv.getContext('2d'),imgData=ctx.createImageData(W,H);
+const S={secondsPerLogo:C.DEFAULTS.secondsPerLogo,fadeSeconds:C.DEFAULTS.fadeSeconds,audio:true,frameName:'',frame:null,logos:[],sel:-1};
+const black=new Uint8Array(W*H*3),rgb=new Uint8Array(W*H*3);
+let uid=0,frameNo=0,playing=false,playT0=0,playF0=0,raf=0;
+const EX={on:false,stop:false};
+
+/* ================= 状態 → コマ ================= */
+const ready=()=>S.logos.filter(l=>l.src);
+const timing=()=>{const n=C.segFrames(S.secondsPerLogo),f=C.fadeFrames(S.fadeSeconds,n);return {n,f,count:ready().length,total:ready().length*n};};
+function layerOf(l){
+  const key=l.scale+'|'+l.x+'|'+l.y;
+  if(l.layerKey!==key){l.layer=C.resampleLayer(l.src,l.scale/100,W/2+l.x,H/2+l.y);l.layerKey=key;}
+  return l.layer;
+}
+/* プレビューも書き出しも、必ずこの関数で作った同じ画素を使う */
+function composeFrame(i,out){
+  const t=timing(),base=S.frame?S.frame.rgb:black;
+  if(!t.count)return C.composeRGB(base,null,0,out);
+  const {index,k}=C.locate(i,t.count,t.n),l=ready()[index];
+  return C.composeRGB(base,layerOf(l),C.opacityAt(k,t.n,t.f),out);
+}
+function draw(){
+  const t=timing();
+  if(t.total&&frameNo>=t.total)frameNo=t.total-1;
+  if(!t.total)frameNo=0;
+  composeFrame(frameNo,rgb);
+  const d=imgData.data;
+  for(let i=0,p=0;i<W*H;i++,p+=3){d[i*4]=rgb[p];d[i*4+1]=rgb[p+1];d[i*4+2]=rgb[p+2];d[i*4+3]=255;}
+  ctx.putImageData(imgData,0,0);
+  const seek=$('#seek');seek.max=Math.max(0,t.total-1);seek.value=frameNo;
+  $('#time').textContent=`${(frameNo/FPS).toFixed(2)} / ${(t.total/FPS).toFixed(2)} 秒`;
+  $('#empty').hidden=!!(S.frame||S.logos.length);
+  const missing=S.logos.filter(l=>!l.src).length;
+  $('#meta').textContent=t.count?`${W}×${H} px · ${FPS} fps · ロゴ ${t.count} 点 × ${S.secondsPerLogo} 秒 ＝ ${(t.total/FPS).toFixed(2)} 秒（${t.total} コマ）`+(missing?` · 画像がまだ無いロゴ ${missing} 点は飛ばします`:''):'';
+}
+function tick(now){
+  if(!playing)return;
+  const t=timing();if(!t.total){setPlaying(false);return;}
+  frameNo=(playF0+Math.floor((now-playT0)/1000*FPS))%t.total;draw();raf=requestAnimationFrame(tick);
+}
+function setPlaying(on){
+  if(EX.on)on=false;
+  playing=on&&timing().total>0;cancelAnimationFrame(raf);
+  $('#play').textContent=playing?'❚❚ 停止':'▶ 再生';
+  if(playing){playT0=performance.now();playF0=frameNo;raf=requestAnimationFrame(tick);}
+}
+function refresh(){renderList();draw();updateExportState();}
+
+/* ================= 素材の読み込み ================= */
+const toastEl=$('#toast');let toastT=0;
+function toast(msg){toastEl.textContent=msg;toastEl.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>toastEl.classList.remove('on'),3200);}
+const isImage=f=>/\.(png|jpe?g|webp)$/i.test(f.name)||/^image\/(png|jpeg|webp)$/.test(f.type);
+const isJson=f=>/\.json$/i.test(f.name)||f.type==='application/json';
+async function decode(file){
+  /* 色もアルファもファイルのまま読む（ブラウザの色変換・アルファ乗算をかけない） */
+  const bmp=await createImageBitmap(file,{premultiplyAlpha:'none',colorSpaceConversion:'none'});
+  const c=document.createElement('canvas');c.width=bmp.width;c.height=bmp.height;
+  const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(bmp,0,0);bmp.close&&bmp.close();
+  return {w:c.width,h:c.height,data:g.getImageData(0,0,c.width,c.height).data};
+}
+function setFrame(file,src){
+  let fitted=src;
+  if(src.w!==W||src.h!==H){
+    /* 500×200 でない枠は、比率を保って全体が入るように縮める */
+    const k=Math.min(W/src.w,H/src.h);
+    const layer=C.resampleLayer(src,k,W/2,H/2),out=new Uint8Array(W*H*3);
+    C.composeRGB(black,layer,1,out);fitted={w:W,h:H,rgb:out};
+    $('#frameWarn').textContent=`枠が ${src.w}×${src.h} px です。${W}×${H} に合わせて縮めています（ぴったりの大きさで書き出した枠を使うと、にじみません）。`;$('#frameWarn').hidden=false;
+  }else{
+    /* 透明な部分は黒の上に重ねる */
+    const out=new Uint8Array(W*H*3),d=src.data;
+    for(let i=0,p=0;i<W*H;i++,p+=3){const a=d[i*4+3]/255;out[p]=Math.floor(d[i*4]*a+.5);out[p+1]=Math.floor(d[i*4+1]*a+.5);out[p+2]=Math.floor(d[i*4+2]*a+.5);}
+    fitted={w:W,h:H,rgb:out};$('#frameWarn').hidden=true;
+  }
+  S.frame=fitted;S.frameName=file.name.normalize('NFC');
+  $('#frameName').textContent='枠：'+S.frameName;
+}
+function thumb(src){
+  const k=Math.min(108/src.w,76/src.h,1),w=Math.max(1,Math.round(src.w*k)),h=Math.max(1,Math.round(src.h*k));
+  const layer=C.resampleLayer(src,k,w/2,h/2,w,h),c=document.createElement('canvas');c.width=w;c.height=h;
+  const g=c.getContext('2d'),im=g.createImageData(w,h),out=new Uint8Array(w*h*3);
+  C.composeRGB(new Uint8Array(w*h*3),layer,1,out,w);
+  for(let i=0;i<w*h;i++){im.data[i*4]=out[i*3];im.data[i*4+1]=out[i*3+1];im.data[i*4+2]=out[i*3+2];im.data[i*4+3]=255;}
+  g.putImageData(im,0,0);return c.toDataURL();
+}
+function attach(l,src){l.src=src;l.thumb=thumb(src);l.layerKey='';}
+function addLogo(file,src){
+  const name=file.name.normalize('NFC'),waiting=S.logos.find(l=>!l.src&&C.sameName(l.file,name));
+  if(waiting){attach(waiting,src);return;}
+  const same=S.logos.find(l=>C.sameName(l.file,name));
+  if(same){attach(same,src);return;} /* 同じ名前のロゴは差し替え（大きさ・位置はそのまま） */
+  const l={id:++uid,file:name,...C.autoFit(src)};attach(l,src);S.logos.push(l);
+}
+function applyConfig(cfg){
+  const old=S.logos;
+  S.secondsPerLogo=cfg.secondsPerLogo;S.fadeSeconds=cfg.fadeSeconds;S.audio=cfg.audio;
+  S.logos=cfg.logos.map(c=>{const had=old.find(l=>l.src&&C.sameName(l.file,c.file));const l={id:++uid,file:c.file.normalize('NFC'),scale:c.scale,x:c.x,y:c.y};if(had)attach(l,had.src);return l;});
+  S.configFrame=cfg.frame;S.sel=-1;
+  $('#sec').value=S.secondsPerLogo;$('#fade').value=S.fadeSeconds;$('#audio').checked=S.audio;
+}
+/* files: File[]。as を渡すと種類を決め打ち（'frame' / 'logo'） */
+async function addFiles(files,as){
+  files=[...files].sort((a,b)=>a.name.localeCompare(b.name,'ja'));
+  const jsons=as?[]:files.filter(isJson);let images=files.filter(f=>isImage(f)&&!isJson(f));
+  let loaded=0,skipped=0;const failed=[];
+  if(jsons.length){
+    try{
+      applyConfig(C.parseConfig(await jsons[0].text()));loaded++;
+      /* 設定JSON と一緒に入れた画像は、JSON に書いてあるものだけ使う（フォルダごと入れたときに、控えの画像まで並ばないように） */
+      const listed=f=>(S.configFrame&&C.sameName(S.configFrame,f.name))||S.logos.some(l=>C.sameName(l.file,f.name));
+      skipped=images.filter(f=>!listed(f)).length;images=images.filter(listed);
+    }catch(e){failed.push(jsons[0].name+'（'+e.message+'）');}
+  }
+  for(const f of images){
+    try{
+      const src=await decode(f),name=f.name.normalize('NFC');
+      const listed=S.logos.some(l=>C.sameName(l.file,name));
+      const asFrame=as==='frame'||(!as&&!listed&&((S.configFrame&&C.sameName(S.configFrame,name))||(src.w===W&&src.h===H)));
+      if(asFrame)setFrame(f,src);else addLogo(f,src);
+      loaded++;
+    }catch(e){failed.push(f.name);}
+  }
+  if(S.sel<0&&ready().length)S.sel=S.logos.findIndex(l=>l.src);
+  refresh();
+  if(failed.length)toast('読み込めませんでした：'+failed.join('、'));
+  else if(!loaded)toast('読み込めるファイルがありませんでした（PNG / JPG / WebP / 設定JSON）');
+  else if(skipped)toast(`設定JSON に無い画像 ${skipped} 点は読み込みませんでした`);
+  return {loaded,failed,skipped};
+}
+/* ドロップされたフォルダの中身も拾う */
+async function filesFromDrop(dt){
+  const out=[],entries=[...(dt.items||[])].map(i=>i.webkitGetAsEntry&&i.webkitGetAsEntry()).filter(Boolean);
+  if(!entries.length)return [...dt.files];
+  const walk=async e=>{
+    if(e.isFile)out.push(await new Promise((res,rej)=>e.file(res,rej)));
+    else if(e.isDirectory){
+      const r=e.createReader();
+      for(;;){const batch=await new Promise((res,rej)=>r.readEntries(res,rej));if(!batch.length)break;for(const c of batch)await walk(c);}
+    }
+  };
+  for(const e of entries)await walk(e);
+  return out.filter(f=>!f.name.startsWith('.'));
+}
+let dragDepth=0;
+addEventListener('dragenter',e=>{e.preventDefault();if(e.dataTransfer.types.includes('application/x-sf-row'))return;dragDepth++;document.body.classList.add('dragging');});
+addEventListener('dragleave',()=>{dragDepth=Math.max(0,dragDepth-1);if(!dragDepth)document.body.classList.remove('dragging');});
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',async e=>{
+  e.preventDefault();dragDepth=0;document.body.classList.remove('dragging');
+  if(e.dataTransfer.types.includes('application/x-sf-row'))return;
+  if(EX.on)return toast('書き出し中は素材を変えられません');
+  addFiles(await filesFromDrop(e.dataTransfer));
+});
+const pick=(input,as)=>{input.addEventListener('change',()=>{if(input.files.length)addFiles(input.files,as);input.value='';});};
+pick($('#fileFrame'),'frame');pick($('#fileLogos'),'logo');pick($('#fileJson'));
+$('#pickFrame').addEventListener('click',()=>$('#fileFrame').click());
+$('#pickLogos').addEventListener('click',()=>$('#fileLogos').click());
+$('#loadJson').addEventListener('click',()=>$('#fileJson').click());
+
+/* ================= ロゴの一覧 ================= */
+function seekTo(index){
+  const list=ready(),l=S.logos[index];if(!l||!l.src)return;
+  const t=timing();setPlaying(false);frameNo=list.indexOf(l)*t.n+Math.floor(t.n/2);draw();
+}
+function move(from,to){
+  if(to<0||to>=S.logos.length||from===to)return;
+  const sel=S.logos[S.sel],[l]=S.logos.splice(from,1);S.logos.splice(to,0,l);S.sel=S.logos.indexOf(sel);refresh();
+}
+function renderList(){
+  const ul=$('#logos');ul.replaceChildren();
+  $('#logosNote').hidden=S.logos.length>0;
+  S.logos.forEach((l,i)=>{
+    const li=document.createElement('li');li.className='logo'+(i===S.sel?' sel':'')+(l.src?'':' missing');li.draggable=!EX.on;li.tabIndex=0;li.dataset.i=i;
+    const th=document.createElement('div');th.className='th';if(l.thumb)th.style.backgroundImage=`url(${l.thumb})`;
+    const body=document.createElement('div'),nm=document.createElement('div');nm.className='nm';
+    const b=document.createElement('b');b.textContent=`${i+1}. ${l.file}`;b.title=l.file;nm.append(b);
+    if(!l.src){const m=document.createElement('i');m.textContent='画像なし';nm.append(m);}
+    const mk=(text,label,fn,off)=>{const x=document.createElement('button');x.type='button';x.textContent=text;x.setAttribute('aria-label',label);x.title=label;x.disabled=!!off||EX.on;x.addEventListener('click',e=>{e.stopPropagation();fn();});return x;};
+    nm.append(mk('↑','上へ',()=>move(i,i-1),i===0),mk('↓','下へ',()=>move(i,i+1),i===S.logos.length-1),mk('×','削除',()=>{S.logos.splice(i,1);S.sel=Math.min(S.sel,S.logos.length-1);refresh();}));
+    const nums=document.createElement('div');nums.className='nums';
+    const field=(label,key,min,max,step)=>{
+      const lab=document.createElement('label'),inp=document.createElement('input');lab.textContent=label;
+      Object.assign(inp,{type:'number',min,max,step,value:l[key],disabled:EX.on});
+      inp.addEventListener('click',e=>e.stopPropagation());
+      inp.addEventListener('input',()=>{const v=Number(inp.value);if(inp.value===''||!Number.isFinite(v))return;l[key]=Math.max(min,Math.min(max,v));S.sel=i;markSel();seekTo(i);});
+      inp.addEventListener('change',()=>{inp.value=l[key];});
+      lab.append(inp);return lab;
+    };
+    nums.append(field('大きさ %','scale',.1,1000,.5),field('横 px','x',-500,500,.5),field('縦 px','y',-200,200,.5),
+      mk('自動','大きさと位置を自動に戻す',()=>{Object.assign(l,C.autoFit(l.src));S.sel=i;refresh();seekTo(i);},!l.src));
+    body.append(nm,nums);li.append(th,body);
+    li.addEventListener('click',()=>{S.sel=i;markSel();seekTo(i);});
+    li.addEventListener('keydown',e=>{if(e.target!==li)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();S.sel=i;markSel();seekTo(i);}});
+    li.addEventListener('dragstart',e=>{if(e.target.closest&&e.target.closest('input')){e.preventDefault();return;}e.dataTransfer.setData('application/x-sf-row',String(i));e.dataTransfer.effectAllowed='move';});
+    li.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('application/x-sf-row')){e.preventDefault();li.classList.add('over');}});
+    li.addEventListener('dragleave',()=>li.classList.remove('over'));
+    li.addEventListener('drop',e=>{li.classList.remove('over');const v=e.dataTransfer.getData('application/x-sf-row');if(v==='')return;e.preventDefault();e.stopPropagation();dragDepth=0;document.body.classList.remove('dragging');move(Number(v),i);});
+    ul.append(li);
+  });
+}
+function markSel(){document.querySelectorAll('#logos .logo').forEach((n,i)=>n.classList.toggle('sel',i===S.sel));}
+
+/* ================= タイミング・設定 ================= */
+const bindNum=(id,key,min,max)=>{const inp=$(id);
+  inp.addEventListener('input',()=>{const v=Number(inp.value);if(inp.value===''||!Number.isFinite(v))return;S[key]=Math.max(min,Math.min(max,v));draw();updateExportState();});
+  inp.addEventListener('change',()=>{inp.value=S[key];});};
+bindNum('#sec','secondsPerLogo',.5,60);bindNum('#fade','fadeSeconds',0,10);
+$('#audio').addEventListener('change',()=>{S.audio=$('#audio').checked;});
+$('#play').addEventListener('click',()=>setPlaying(!playing));
+$('#seek').addEventListener('input',()=>{setPlaying(false);frameNo=Number($('#seek').value);draw();});
+addEventListener('keydown',e=>{if(e.code!=='Space'||e.isComposing||e.target.closest('input,button,select,textarea,[tabindex]'))return;e.preventDefault();setPlaying(!playing);});
+const config=()=>C.buildConfig({secondsPerLogo:S.secondsPerLogo,fadeSeconds:S.fadeSeconds,audio:S.audio,frame:S.frameName,logos:S.logos});
+const stamp=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;};
+async function saveFile(blob,name){
+  if(window.claude&&window.claude.use){
+    try{const dl=await window.claude.use('downloads');if(dl){await dl.save({filename:name,data:blob});toast(name+' を保存しました');return;}}
+    catch(e){if(e&&e.code==='declined')return;toast('保存できませんでした（'+((e&&e.code)||e)+'）');return;}
+  }
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast(name+' を保存しました');
+}
+$('#saveJson').addEventListener('click',()=>saveFile(new Blob([JSON.stringify(config(),null,2)+'\n'],{type:'application/json'}),'sponsor-frame.json'));
+
+/* ================= MP4 書き出し（WebCodecs でコマ送り） ================= */
+const status=$('#exStatus'),btnMp4=$('#btnMp4');
+const VIDEO_QP=8,VIDEO_BITRATE=3_000_000,AUDIO_RATE=48000,GOP=FPS;
+const COLOR={primaries:'smpte170m',transfer:'smpte170m',matrix:'smpte170m',fullRange:false};
+async function pickVideoConfig(){
+  if(!('VideoEncoder' in window))return null;
+  const base={width:W,height:H,framerate:FPS,latencyMode:'quality',avc:{format:'avc'}};
+  /* まず画質固定（量子化 QP 指定）。圧縮のにじみがほぼ出ず、ファイルも AE の書き出しより小さい。
+     使えないブラウザではビットレート指定に切り替える。プロファイルは Main → High → Baseline の順、レベル 3.1 */
+  for(const mode of [{bitrateMode:'quantizer'},{bitrateMode:'variable',bitrate:VIDEO_BITRATE}]){
+    for(const codec of ['avc1.4d401f','avc1.64001f','avc1.42e01f','avc1.42001f']){
+      const cfg={...base,...mode,codec};
+      try{if((await VideoEncoder.isConfigSupported(cfg)).supported)return cfg;}catch(_){}
+    }
+  }
+  return null;
+}
+async function pickAudioConfig(){
+  if(!('AudioEncoder' in window))return null;
+  const cfg={codec:'mp4a.40.2',sampleRate:AUDIO_RATE,numberOfChannels:2,bitrate:128000};
+  try{if((await AudioEncoder.isConfigSupported(cfg)).supported)return cfg;}catch(_){}
+  return null;
+}
+function exportBlocker(){
+  if(!S.frame)return '枠の画像を読み込んでください。';
+  if(!ready().length)return 'ロゴを1点以上読み込んでください。';
+  if(!('VideoEncoder' in window))return 'このブラウザは MP4 の書き出しに対応していません（Chrome を使ってください）。';
+  if(!window.Mp4Muxer)return 'MP4 の部品を読み込めませんでした。ネットにつないで再読み込みしてください。';
+  return '';
+}
+function updateExportState(){const why=exportBlocker();btnMp4.disabled=!!why&&!EX.on;if(!EX.on)status.textContent=why;}
+/* 1コマずつ描いてエンコードする。戻り値は MP4 の Blob（中止したら null） */
+async function buildMp4(onProgress){
+  const why=exportBlocker();if(why)throw new Error(why);
+  const vcfg=await pickVideoConfig();if(!vcfg)throw new Error('このブラウザは H.264 のエンコードに対応していません（Chrome を使ってください）。');
+  const acfg=S.audio?await pickAudioConfig():null;
+  if(S.audio&&!acfg)throw new Error('このブラウザは AAC の音声を作れません。「無音の音声トラックを入れる」を外すと映像だけで書き出せます。');
+  const t=timing(),total=t.total;
+  const muxer=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),fastStart:'in-memory',firstTimestampBehavior:'offset',
+    video:{codec:'avc',width:W,height:H,frameRate:FPS},...(acfg?{audio:{codec:'aac',numberOfChannels:2,sampleRate:AUDIO_RATE}}:{})});
+  let err=null;
+  const venc=new VideoEncoder({output:(chunk,meta)=>{
+    /* 色の札（BT.601・リミテッド）を MP4 側にも必ず書く */
+    if(meta&&meta.decoderConfig)meta={...meta,decoderConfig:{...meta.decoderConfig,colorSpace:COLOR}};
+    muxer.addVideoChunk(chunk,meta);},error:e=>{err=err||e;}});
+  venc.configure(vcfg);
+  let aenc=null;
+  try{
+    const i420=new Uint8Array(W*H*3/2),buf=new Uint8Array(W*H*3);let lastKey='';
+    for(let i=0;i<total;i++){
+      if(err)throw err;if(EX.stop)return null;
+      const {index,k}=C.locate(i,t.count,t.n),key=index+':'+C.opacityAt(k,t.n,t.f);
+      if(key!==lastKey){composeFrame(i,buf);C.rgbToI420(buf,W,H,i420);lastKey=key;}
+      const vf=new VideoFrame(i420,{format:'I420',codedWidth:W,codedHeight:H,timestamp:Math.round(i*1e6/FPS),duration:Math.round(1e6/FPS),colorSpace:COLOR});
+      venc.encode(vf,{keyFrame:i%GOP===0,...(vcfg.bitrateMode==='quantizer'?{avc:{quantizer:VIDEO_QP}}:{})});vf.close();
+      if(venc.encodeQueueSize>8)await new Promise(r=>{venc.addEventListener('dequeue',r,{once:true});setTimeout(r,200);});
+      if(i%30===0){onProgress&&onProgress(i/total);await new Promise(r=>setTimeout(r,0));}
+    }
+    await venc.flush();if(err)throw err;
+    if(acfg){
+      /* エンコーダーが足す余分な数コマで映像より長くならないよう、映像の終わりを越える分は入れない（無音なので切っても同じ） */
+      const endUs=Math.round(total/FPS*1e6);let firstUs=null;
+      aenc=new AudioEncoder({output:(chunk,meta)=>{
+        if(firstUs===null)firstUs=chunk.timestamp;
+        if(chunk.timestamp-firstUs+(chunk.duration||0)<=endUs+500)muxer.addAudioChunk(chunk,meta);},error:e=>{err=err||e;}});
+      aenc.configure(acfg);
+      const samples=Math.round(total/FPS*AUDIO_RATE),step=AUDIO_RATE;
+      for(let at=0;at<samples;at+=step){
+        if(err)throw err;if(EX.stop)return null;
+        const n=Math.min(step,samples-at);
+        const ad=new AudioData({format:'f32-planar',sampleRate:AUDIO_RATE,numberOfFrames:n,numberOfChannels:2,timestamp:Math.round(at/AUDIO_RATE*1e6),data:new Float32Array(n*2)});
+        aenc.encode(ad);ad.close();
+      }
+      await aenc.flush();if(err)throw err;
+    }
+    muxer.finalize();onProgress&&onProgress(1);
+    return new Blob([muxer.target.buffer],{type:'video/mp4'});
+  }finally{
+    try{if(venc.state!=='closed')venc.close();}catch(_){}
+    try{if(aenc&&aenc.state!=='closed')aenc.close();}catch(_){}
+  }
+}
+async function exportMp4(){
+  if(EX.on){EX.stop=true;return;}
+  const why=exportBlocker();if(why){toast(why);return;}
+  EX.on=true;EX.stop=false;setPlaying(false);btnMp4.disabled=false;btnMp4.textContent='■ 中止';renderList();
+  try{
+    const blob=await buildMp4(p=>{status.textContent=`書き出し中… ${Math.round(p*100)}%`;});
+    if(blob)await saveFile(blob,`スポンサーフレーム_${stamp()}.mp4`);else toast('書き出しを中止しました');
+  }catch(e){console.error(e);toast('書き出しに失敗しました：'+(e&&e.message||e));}
+  finally{EX.on=false;EX.stop=false;btnMp4.textContent='● MP4 を書き出す';status.textContent='';renderList();draw();updateExportState();}
+}
+btnMp4.addEventListener('click',exportMp4);
+
+/* 共通の書き出しダイアログ（MOTION LAB）。読み込めない環境では下のボタンをそのまま出す */
+function setupExport(){
+  updateExportState();
+  const X=window.MLExportUI;
+  if(!X){$('#mlExport').addEventListener('click',()=>$('#exportNative').classList.toggle('show'));return;}
+  X.register({
+    id:'sponsor-frame',title:'Sponsor Frame',trigger:'#mlExport',busy:()=>EX.on,status:['#exStatus'],cancel:()=>{if(EX.on)EX.stop=true;},
+    formats:[{id:'mp4',label:'MP4（H.264 · コマ送り）',button:'#btnMp4',available:()=>{const why=exportBlocker();return why?{ok:false,reason:why}:{ok:true};},
+      note:()=>'1コマずつ作って H.264 にエンコードします。PCが重くてもコマ落ちしません。'}],
+    fields:{
+      size:(f,ui)=>ui.readout('出力サイズ',`${W} × ${H} px · 固定`),
+      alpha:(f,ui)=>ui.readout('透過','非対応','枠の透明な部分は黒になります。'),
+      fps:(f,ui)=>ui.readout('FPS',`${FPS} fps · 固定`),
+      extra:(f,ui)=>[ui.readout('長さ',()=>{const t=timing();return `${(t.total/FPS).toFixed(2)} 秒（ロゴ ${t.count} 点 × ${S.secondsPerLogo} 秒）`;}),ui.field('音声',$('#audioRow'))]
+    }
+  });
+}
+if(document.readyState==='complete')setupExport();else addEventListener('load',setupExport);
+refresh();
+window.SponsorFrame={state:S,core:C,addFiles,config,buildMp4,composeFrame,timing};
+})();
+</script>
+</body>
+</html>

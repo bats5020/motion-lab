@@ -299,6 +299,12 @@ const TOOLS = [
     thumb:`<svg viewBox="0 0 120 66" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"><rect width="120" height="66" fill="#050608"/><g fill="#1a1d22" stroke="#3a3f47" stroke-width=".4"><rect x="8" y="10" width="26" height="7"/><rect x="8" y="22" width="26" height="7"/><rect x="8" y="37" width="26" height="7"/><rect x="8" y="49" width="26" height="7"/><rect x="86" y="10" width="26" height="7"/><rect x="86" y="22" width="26" height="7"/><rect x="86" y="37" width="26" height="7"/><rect x="86" y="49" width="26" height="7"/></g><g fill="none" stroke="#fff" stroke-opacity=".3" stroke-width=".6"><path d="M34 25.5h6v15h-6M86 13.5h-6v12h6M86 40.5h-6v12h6M40 33h20M80 19.5v27M80 33h-20"/></g><g fill="none" stroke="#fff" stroke-width="1.1"><path d="M34 13.5h6v12M40 19.5h6v13.5H60v-8"/></g><rect x="52" y="20" width="16" height="5" fill="#fff"/><rect x="8" y="10" width="26" height="7" fill="none" stroke="#fff" stroke-width=".5"/></svg>`,
   },
   {
+    cat:"motion", name:"Sponsor Frame",
+    desc:"枠の中でスポンサーロゴを順番にフェードで出す配信用フレーム。枠とロゴを読み込んで並べ替え、500×200・60fpsのMP4（H.264・無音の音声つき）をコマ送りで書き出し。設定はJSONで保存",
+    href:"tools/sponsor-frame.html",
+    thumb:`<svg viewBox="0 0 120 66" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"><rect width="120" height="66" fill="#050608"/><path d="M18 14h28l4 4h30l4-4h20v32l-6 6H22l-6-6V20z" fill="none" stroke="#52d0e1" stroke-width="1.2" stroke-linejoin="round"/><path d="M48 14h34l-3 3H51z" fill="#52d0e1"/><path d="M78 52l5-6h21v6z" fill="#52d0e1"/><rect x="24" y="47" width="16" height="1.8" rx=".9" fill="#52d0e1"/><rect x="43" y="47" width="5" height="1.8" rx=".9" fill="#52d0e1"/><g fill="#52d0e1"><circle cx="93" cy="19" r="1.1"/><circle cx="97" cy="19" r="1.1"/><circle cx="101" cy="19" r="1.1"/></g><g fill="#fff"><rect x="40" y="26" width="40" height="5" rx="1"/><rect x="47" y="34" width="26" height="3" rx="1" opacity=".55"/></g></svg>`,
+  },
+  {
     cat:"raster", name:"Effect Stack",
     desc:"14種のエフェクトを重ねがけして偶発的なポスターを生成。画像・動画ソース対応、ランダマイズ＋スタック刻印＋WebM録画",
     href:"tools/effect-stack.html",
@@ -414,6 +420,7 @@ const TOOL_META = {
   "U19 HUD Sequence": {cat:"motion", input:"動画", output:["VIDEO"], collection:"u19", summary:"HUDが立ち上がり、映像ウィンドウが開く。動画を差し替えるだけ。"},
   "U19 Vortex": {cat:"texture", input:"生成", output:["PNG","VIDEO"], collection:"u19", summary:"中心へ吸い込まれる渦のループ背景。継ぎ目のないMP4を書き出す。"},
   "U19 Bracket": {cat:"motion", input:"勝敗の入力", output:["JPG"], collection:"u19", summary:"トーナメント表の勝敗を入れて、勝ち残りの線を伸ばす。JPGで書き出す。"},
+  "Sponsor Frame": {cat:"motion", input:"枠 / ロゴ", output:["VIDEO"], summary:"枠の中でロゴを順番にフェード。配信用のスポンサーフレームをMP4に。"},
   "Flame Transition": {cat:"motion", input:"画像 / 動画", output:["PNG","VIDEO"], summary:"サーモカラーの炎やU19の渦でシーンを切り替え。透過レイヤーにも。"},
   "Effect Stack": {cat:"image", input:"画像 / 動画", output:["PNG","VIDEO"], summary:"14種のエフェクトを重ねる。順序を変え、偶発的な表現を探る。"},
   "Heatmap Blur": {cat:"type", input:"テキスト", output:["PNG","VIDEO"], summary:"文字をぼかし、伸ばし、熱に変える。配色と動きを編集する。"},
