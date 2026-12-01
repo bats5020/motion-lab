@@ -57,6 +57,18 @@ const server = http.createServer((req, res) => {
     assert.deepEqual(await centre(127), [119,119,119]);   // 7/15 → 255×7/15 = 119
     assert.deepEqual(await centre(30), [255,0,170]);
 
+    // 0コマ目からの再生。画面更新の時刻がクリックより前でも（実機の Chrome ではこれが普通）進むこと
+    const played = await page.evaluate(async () => {
+      const seek=document.querySelector('#seek'),play=document.querySelector('#play');
+      seek.value=0;seek.dispatchEvent(new Event('input',{bubbles:true}));
+      const real=window.requestAnimationFrame;window.requestAnimationFrame=cb=>real(t=>cb(t-20));
+      play.click();await new Promise(r=>setTimeout(r,600));window.requestAnimationFrame=real;
+      const frame=Number(seek.value),label=play.textContent;play.click();
+      return {frame,label,after:play.textContent,time:document.querySelector('#time').textContent};
+    });
+    assert.ok(played.frame > 10 && played.frame < 70, 'played ' + JSON.stringify(played));
+    assert.match(played.label, /停止/);assert.match(played.after, /再生/);
+
     // 並べ替え・削除・数値
     await page.locator('#logos .logo').nth(0).getByRole('button',{name:'下へ'}).click();
     assert.deepEqual(await page.evaluate(() => SponsorFrame.state.logos.map(l => l.file)), ['ロゴ.png','b.png','a.png']);

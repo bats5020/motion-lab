@@ -18,6 +18,10 @@ test('timing: 5 s per logo at 60 fps, 0.5 s linear fades, frame-only at every bo
   assert.deepEqual({...C.locate(0,8,n)},{index:0,k:0});assert.deepEqual({...C.locate(299,8,n)},{index:0,k:299});
   assert.deepEqual({...C.locate(300,8,n)},{index:1,k:0});assert.deepEqual({...C.locate(2399,8,n)},{index:7,k:299});
 });
+test('timing: a frame number before the start or past the end still resolves to a real logo',()=>{
+  assert.deepEqual({...C.locate(-1,8,300)},{index:0,k:0});assert.deepEqual({...C.locate(-500,8,300)},{index:0,k:0});
+  assert.deepEqual({...C.locate(2400,8,300)},{index:7,k:300});assert.equal(C.opacityAt(300,300,30),0);
+});
 test('timing: fade never exceeds half a segment and zero fade is a hard cut',()=>{
   assert.equal(C.fadeFrames(10,C.segFrames(1)),30);assert.equal(C.opacityAt(0,60,0),1);assert.equal(C.segFrames(0),1);
 });
