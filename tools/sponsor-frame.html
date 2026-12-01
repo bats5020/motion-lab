@@ -13,6 +13,8 @@
   .stage{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px 24px 44px;min-width:0}
   .frame{position:relative;width:100%;max-width:1000px;aspect-ratio:5/2}
   #cv{width:100%;height:100%;display:block;background:#000;border:1px solid var(--line)}
+  /* 透明のところが分かるよう、市松模様の上に描く */
+  .frame.alpha #cv{background:#8a8a92 conic-gradient(#b9b9c0 25%,#0000 0 50%,#b9b9c0 0 75%,#0000 0) 0 0/20px 20px}
   .empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--subtext);pointer-events:none;padding:16px}
   .bar{display:flex;align-items:center;gap:10px;width:100%;max-width:1000px;font:11px/1 var(--font-mono);color:var(--subtext)}
   .bar input[type=range]{flex:1;accent-color:var(--accent)}
@@ -28,7 +30,8 @@
   .grp>h2{font:600 10px/1 var(--font-mono);letter-spacing:.12em;color:var(--subtext);margin:4px 0 9px;text-transform:uppercase}
   .row{display:grid;grid-template-columns:120px minmax(0,1fr);gap:8px;align-items:center;margin:6px 0}
   .btns{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
-  button,select,input[type=number]{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font:inherit}
+  button,select,input[type=number],input[type=text]{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font:inherit}
+  .row select,.row input[type=text]{width:100%;min-width:0}
   button,select{cursor:pointer}
   button:hover:not(:disabled),select:hover{border-color:var(--line-hover)}
   button:disabled{opacity:.45;cursor:default}
@@ -76,7 +79,7 @@
 <a href="../index.html" id="mlab-home" title="MOTION LAB ホームへ" style="position:fixed;bottom:12px;left:12px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:rgba(10,10,12,.72);border:1px solid rgba(255,255,255,.16);color:#e6e6ef;font:600 11px/1 ui-monospace,'SF Mono',Menlo,monospace;letter-spacing:.08em;text-decoration:none;opacity:.55;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);transition:opacity .15s" onmouseover="this.style.opacity=1" onmouseout="this.style.opacity=.55">&#9670; MOTION LAB</a>
 <div class="app">
   <main class="stage">
-    <div class="frame">
+    <div class="frame" id="stageFrame">
       <canvas id="cv" width="500" height="200" aria-label="プレビュー"></canvas>
       <div class="empty" id="empty">枠の画像・ロゴ・設定JSON（またはそれらが入ったフォルダ）を<br>このウィンドウにドロップしてください</div>
     </div>
@@ -90,7 +93,7 @@
   <aside>
     <div class="head">
       <h1>SPONSOR FRAME</h1>
-      <p>枠の中でロゴを順番にフェードで出す配信用フレーム。500×200・60fps の MP4 にします。</p>
+      <p>枠の中でロゴを順番にフェードで出す配信用フレーム。500×200・60fps の MP4、または枠の外が透明な WebM にします。</p>
     </div>
     <div class="scroll">
       <section class="grp">
@@ -103,6 +106,7 @@
         <input type="file" id="fileFrame" accept="image/png,image/jpeg,image/webp" hidden>
         <input type="file" id="fileLogos" accept="image/png,image/jpeg,image/webp" multiple hidden>
         <input type="file" id="fileJson" accept="application/json,.json" hidden>
+        <input type="file" id="fileReplace" accept="image/png,image/jpeg,image/webp" hidden>
       </section>
       <section class="grp">
         <h2>ロゴ（上から順に表示）</h2>
@@ -116,15 +120,28 @@
         <p class="note">各ロゴは、フェードイン → そのまま表示 → フェードアウト。フェードは直線（リニア）で、切り替わりの瞬間は枠だけになります。</p>
       </section>
       <section class="grp">
+        <h2>背景</h2>
+        <div class="row"><label for="bg">枠の外側</label><select id="bg"><option value="black">全面黒</option><option value="inside">透明（枠の内側だけ黒）</option></select></div>
+        <div class="warn" id="bgWarn" hidden>枠の線がどこかで切れていて、内側と外側を分けられません。線が閉じた枠の画像を使ってください。</div>
+        <p class="note">透明にすると、枠の線より外（斜めに切れた角の外など）が抜けます。配信画面に重ねるときに。MP4 は透明を持てないので、透明のときは WebM か PNG 連番で書き出します。</p>
+      </section>
+      <section class="grp">
+        <h2>保存（プリセット）</h2>
+        <div class="row"><label for="preset">プリセット</label><select id="preset" aria-label="プリセット"></select></div>
+        <div class="row"><label for="presetName">名前</label><input type="text" id="presetName" maxlength="60" autocomplete="off"></div>
+        <div class="btns"><button type="button" id="presetDup">複製して新しく</button><button type="button" id="presetNew">空で新しく</button><button type="button" id="presetDel">このプリセットを削除</button><button type="button" id="storeClear">保存をクリア</button></div>
+        <p class="note" id="storeNote">保存の準備をしています…</p>
+      </section>
+      <section class="grp">
         <h2>設定</h2>
         <div class="btns"><button type="button" id="saveJson">設定JSONを保存</button><button type="button" id="loadJson">設定JSONを読み込む</button></div>
-        <p class="note">並び順・大きさ・位置・秒数を保存します。画像そのものは入りません（ファイル名で結びつけます）。</p>
+        <p class="note">並び順・大きさ・位置・秒数・背景をファイルに書き出します（ほかの人に渡す・控えを取るとき用）。画像そのものは入りません（ファイル名で結びつけます）。</p>
       </section>
     </div>
     <div class="foot">
       <button type="button" class="pri" id="mlExport">書き出す</button>
       <div id="exportNative">
-        <div class="btns"><button type="button" id="btnMp4">● MP4 を書き出す</button></div>
+        <div class="btns"><button type="button" id="btnMp4">● MP4 を書き出す</button><button type="button" id="btnWebm">● WebM（透過）を書き出す</button><button type="button" id="btnZip">● PNG 連番（ZIP・透過）を書き出す</button></div>
         <label class="chk" id="audioRow"><input type="checkbox" id="audio" checked> 無音の音声トラックを入れる（AAC・48kHz・ステレオ）</label>
       </div>
       <div id="exStatus" role="status" aria-live="polite"></div>
@@ -214,12 +231,12 @@ const SFCore=(()=>{
     return out;
   }
 
-  /* RGB → YUV 4:2:0（BT.601・リミテッドレンジ）。色差は 2×2 画素の平均から */
-  function rgbToI420(rgb,w,h,out){
+  /* RGB → YUV 4:2:0（BT.601・リミテッドレンジ）。色差は 2×2 画素の平均から。step=4 で RGBA の並びも読める */
+  function rgbToI420(rgb,w,h,out,step=3){
     const cw=w>>1,ch=h>>1,uo=w*h,vo=uo+cw*ch;
-    for(let i=0,p=0;i<uo;i++,p+=3)out[i]=Math.floor(16+(65.481*rgb[p]+128.553*rgb[p+1]+24.966*rgb[p+2])/255+.5);
+    for(let i=0,p=0;i<uo;i++,p+=step)out[i]=Math.floor(16+(65.481*rgb[p]+128.553*rgb[p+1]+24.966*rgb[p+2])/255+.5);
     for(let y=0;y<ch;y++)for(let x=0;x<cw;x++){
-      const a=((y*2)*w+x*2)*3,b=a+3,c=a+w*3,d=c+3;
+      const a=((y*2)*w+x*2)*step,b=a+step,c=a+w*step,d=c+step;
       const r=(rgb[a]+rgb[b]+rgb[c]+rgb[d])/4,g=(rgb[a+1]+rgb[b+1]+rgb[c+1]+rgb[d+1])/4,bl=(rgb[a+2]+rgb[b+2]+rgb[c+2]+rgb[d+2])/4;
       out[uo+y*cw+x]=Math.floor(128+(-37.797*r-74.203*g+112*bl)/255+.5);
       out[vo+y*cw+x]=Math.floor(128+(112*r-93.786*g-18.214*bl)/255+.5);
@@ -240,6 +257,95 @@ const SFCore=(()=>{
     return {scale,x:half(-(b.x+b.w/2-src.w/2)*k)||0,y:half(-(b.y+b.h/2-src.h/2)*k)||0};
   }
 
+  /* 枠の「外側」を探す。画像の縁から、暗い画素だけを上下左右にたどって届く範囲が外側（透明）。
+     返り値は画素ごとの不透明度 0–255。外側に接する線の縁は、明るさの割合をそのまま不透明度にして滑らかにする */
+  function insideMask(rgb,w,h,dark=10){
+    const n=w*h,lum=new Uint8Array(n),out=new Uint8Array(n),mask=new Uint8Array(n).fill(255),stack=[];
+    for(let i=0,p=0;i<n;i++,p+=3)lum[i]=Math.max(rgb[p],rgb[p+1],rgb[p+2]);
+    const push=i=>{if(!out[i]&&lum[i]<=dark){out[i]=1;stack.push(i);}};
+    for(let x=0;x<w;x++){push(x);push((h-1)*w+x);}
+    for(let y=0;y<h;y++){push(y*w);push(y*w+w-1);}
+    while(stack.length){const i=stack.pop(),x=i%w;if(x>0)push(i-1);if(x<w-1)push(i+1);if(i>=w)push(i-w);if(i<n-w)push(i+w);}
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const i=y*w+x;
+      if(out[i]){mask[i]=0;continue;}
+      if(lum[i]<=dark)continue;
+      if(!((x>0&&out[i-1])||(x<w-1&&out[i+1])||(y>0&&out[i-w])||(y<h-1&&out[i+w])))continue;
+      let ref=lum[i];
+      for(let yy=Math.max(0,y-2);yy<=Math.min(h-1,y+2);yy++)for(let xx=Math.max(0,x-2);xx<=Math.min(w-1,x+2);xx++)if(lum[yy*w+xx]>ref)ref=lum[yy*w+xx];
+      mask[i]=Math.max(1,Math.min(255,Math.round(255*lum[i]/ref)));
+    }
+    return mask;
+  }
+  /* マスクをかけて RGBA にする。外側は透明の黒、縁は枠の画素（黒の上に描かれた色＝アルファ乗算済みの色）、内側はそのまま。
+     straight=true のときは縁の色をアルファで割り戻す（PNG やキャンバス用） */
+  function maskRGBA(rgb,frameRGB,mask,out,straight){
+    for(let i=0,p=0,q=0;i<mask.length;i++,p+=3,q+=4){
+      const a=mask[i];
+      if(a===255){out[q]=rgb[p];out[q+1]=rgb[p+1];out[q+2]=rgb[p+2];}
+      else if(a===0){out[q]=out[q+1]=out[q+2]=0;}
+      else if(straight){out[q]=Math.min(255,Math.round(frameRGB[p]*255/a));out[q+1]=Math.min(255,Math.round(frameRGB[p+1]*255/a));out[q+2]=Math.min(255,Math.round(frameRGB[p+2]*255/a));}
+      else{out[q]=frameRGB[p];out[q+1]=frameRGB[p+1];out[q+2]=frameRGB[p+2];}
+      out[q+3]=a;
+    }
+    return out;
+  }
+
+  /* ---- ZIP（無圧縮でまとめるだけ） ---- */
+  const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+  const crc32=bytes=>{let c=0xFFFFFFFF;for(let i=0;i<bytes.length;i++)c=CRC[(c^bytes[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;};
+  /* entries: [{name（半角英数字）, data: Uint8Array, crc?}]。返り値は Blob に渡せる部品の並び */
+  function zipStore(entries,date=new Date()){
+    const parts=[],central=[];let offset=0;
+    const time=(date.getHours()<<11)|(date.getMinutes()<<5)|(date.getSeconds()>>1),day=((date.getFullYear()-1980)<<9)|((date.getMonth()+1)<<5)|date.getDate();
+    for(const e of entries){
+      const name=Uint8Array.from(e.name,ch=>ch.charCodeAt(0)),crc=e.crc??crc32(e.data),size=e.data.length;
+      const local=new DataView(new ArrayBuffer(30));
+      local.setUint32(0,0x04034b50,true);local.setUint16(4,20,true);local.setUint16(10,time,true);local.setUint16(12,day,true);
+      local.setUint32(14,crc,true);local.setUint32(18,size,true);local.setUint32(22,size,true);local.setUint16(26,name.length,true);
+      parts.push(new Uint8Array(local.buffer),name,e.data);
+      const c=new DataView(new ArrayBuffer(46));
+      c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(12,time,true);c.setUint16(14,day,true);
+      c.setUint32(16,crc,true);c.setUint32(20,size,true);c.setUint32(24,size,true);c.setUint16(28,name.length,true);c.setUint32(42,offset,true);
+      central.push(new Uint8Array(c.buffer),name);offset+=30+name.length+size;
+    }
+    const csize=central.reduce((n,p)=>n+p.length,0),end=new DataView(new ArrayBuffer(22));
+    end.setUint32(0,0x06054b50,true);end.setUint16(8,entries.length,true);end.setUint16(10,entries.length,true);end.setUint32(12,csize,true);end.setUint32(16,offset,true);
+    return [...parts,...central,new Uint8Array(end.buffer)];
+  }
+
+  /* ---- WebM（VP9・アルファつき）。色の映像とアルファの映像を 1 コマずつ組にして入れる ---- */
+  const cat=arrays=>{const out=new Uint8Array(arrays.reduce((n,a)=>n+a.length,0));let o=0;for(const a of arrays){out.set(a,o);o+=a.length;}return out;};
+  const idBytes=id=>{const b=[];for(let v=id;v>0;v=Math.floor(v/256))b.unshift(v%256);return Uint8Array.from(b);};
+  const vint=n=>{for(let l=1;l<=8;l++)if(n<2**(7*l)-1){const b=new Uint8Array(l);let v=n;for(let i=l-1;i>=0;i--){b[i]=v%256;v=Math.floor(v/256);}b[0]|=1<<(8-l);return b;}throw new Error('too large');};
+  const uint=(n,len)=>{const b=[];for(let v=n;v>0;v=Math.floor(v/256))b.unshift(v%256);while(b.length<(len||1))b.unshift(0);return Uint8Array.from(b);};
+  const f64=v=>{const d=new DataView(new ArrayBuffer(8));d.setFloat64(0,v);return new Uint8Array(d.buffer);};
+  const ascii=s=>Uint8Array.from(s,ch=>ch.charCodeAt(0));
+  const el=(id,...body)=>{const data=cat(body);return cat([idBytes(id),vint(data.length),data]);};
+  /* frames: [{color: Uint8Array, alpha: Uint8Array, key: boolean}]（1 コマ 1 件、順番どおり）。keyEvery コマごとにクラスターを切る */
+  function muxWebmAlpha({width,height,fps,frames}){
+    const ms=i=>Math.round(i*1000/fps),clusters=[];
+    for(let i=0;i<frames.length;){
+      const start=i,t0=ms(i),blocks=[];
+      do{
+        const f=frames[i],rel=ms(i)-t0,head=Uint8Array.from([0x81,(rel>>8)&255,rel&255,0]);
+        blocks.push(el(0xA0,el(0xA1,head,f.color),el(0x75A1,el(0xA6,el(0xEE,uint(1)),el(0xA5,f.alpha))),...(f.key?[]:[el(0xFB,Uint8Array.from([256-(ms(i)-ms(i-1))]))])));
+        i++;
+      }while(i<frames.length&&!frames[i].key&&ms(i)-t0<30000);
+      clusters.push({time:t0,first:start,bytes:el(0x1F43B675,el(0xE7,uint(t0)),...blocks)});
+    }
+    const header=el(0x1A45DFA3,el(0x4286,uint(1)),el(0x42F7,uint(1)),el(0x42F2,uint(4)),el(0x42F3,uint(8)),el(0x4282,ascii('webm')),el(0x4287,uint(4)),el(0x4285,uint(2)));
+    const info=el(0x1549A966,el(0x2AD7B1,uint(1000000)),el(0x4D80,ascii('motion-lab')),el(0x5741,ascii('motion-lab sponsor-frame')),el(0x4489,f64(frames.length*1000/fps)));
+    const tracks=el(0x1654AE6B,el(0xAE,el(0xD7,uint(1)),el(0x73C5,uint(1)),el(0x83,uint(1)),el(0x9C,uint(0)),el(0x86,ascii('V_VP9')),el(0x23E383,uint(Math.round(1e9/fps))),el(0x55EE,uint(1)),
+      el(0xE0,el(0xB0,uint(width)),el(0xBA,uint(height)),el(0x53C0,uint(1)),el(0x55B0,el(0x55B1,uint(6)),el(0x55B9,uint(1)),el(0x55BA,uint(6)),el(0x55BB,uint(6))))));
+    /* 頭出し用の索引（Cues）を映像より前に置く。位置は 4 バイト固定で書くので、索引の長さは先に決まる */
+    const cues=pos=>el(0x1C53BB6B,...clusters.map((c,k)=>el(0xBB,el(0xB3,uint(c.time,4)),el(0xB7,el(0xF7,uint(1)),el(0xF1,uint(pos[k],4))))));
+    let at=info.length+tracks.length+cues(clusters.map(()=>0)).length;const pos=[];
+    for(const c of clusters){pos.push(at);at+=c.bytes.length;}
+    const body=[info,tracks,cues(pos),...clusters.map(c=>c.bytes)];
+    return [header,idBytes(0x18538067),vint(body.reduce((n,b)=>n+b.length,0)),...body];
+  }
+
   const num=(v,fallback,min,max)=>{const n=Number(v);return Number.isFinite(n)?Math.max(min,Math.min(max,n)):fallback;};
   const sameName=(a,b)=>String(a).normalize('NFC')===String(b).normalize('NFC');
   /* 設定JSON の読み取り。壊れた値は初期値に寄せ、知らない項目は無視する */
@@ -250,15 +356,18 @@ const SFCore=(()=>{
       secondsPerLogo:num(c.secondsPerLogo,DEFAULTS.secondsPerLogo,.5,60),
       fadeSeconds:num(c.fadeSeconds,DEFAULTS.fadeSeconds,0,10),
       audio:c.audio!==false,
+      background:c.background==='inside'?'inside':'black',
+      name:typeof c.name==='string'?c.name.trim().slice(0,60):'',
       frame:typeof c.frame==='string'?c.frame:'',
       logos:c.logos.filter(l=>l&&typeof l.file==='string'&&l.file).map(l=>({file:l.file,scale:num(l.scale,100,.1,1000),x:num(l.x,0,-2000,2000),y:num(l.y,0,-2000,2000)}))
     };
   }
   function buildConfig(state){
-    return {tool:'motion-lab/sponsor-frame',version:1,width:W,height:H,fps:FPS,secondsPerLogo:state.secondsPerLogo,fadeSeconds:state.fadeSeconds,audio:!!state.audio,frame:state.frame||'',
+    return {tool:'motion-lab/sponsor-frame',version:1,...(state.name?{name:state.name}:{}),width:W,height:H,fps:FPS,secondsPerLogo:state.secondsPerLogo,fadeSeconds:state.fadeSeconds,audio:!!state.audio,
+      background:state.background==='inside'?'inside':'black',frame:state.frame||'',
       logos:state.logos.map(l=>({file:l.file,scale:l.scale,x:l.x,y:l.y}))};
   }
-  return {W,H,FPS,DEFAULTS,segFrames,fadeFrames,opacityAt,locate,axisWeights,resampleLayer,composeRGB,rgbToI420,alphaBounds,autoFit,parseConfig,buildConfig,sameName};
+  return {W,H,FPS,DEFAULTS,segFrames,fadeFrames,opacityAt,locate,axisWeights,resampleLayer,composeRGB,rgbToI420,alphaBounds,autoFit,parseConfig,buildConfig,sameName,insideMask,maskRGBA,crc32,zipStore,muxWebmAlpha};
 })();
 /* SF_CORE_END */
 if(typeof module!=='undefined'&&module.exports)module.exports=SFCore;
@@ -269,10 +378,11 @@ if(typeof module!=='undefined'&&module.exports)module.exports=SFCore;
 const C=SFCore,{W,H,FPS}=C;
 const $=s=>document.querySelector(s);
 const cv=$('#cv'),ctx=cv.getContext('2d'),imgData=ctx.createImageData(W,H);
-const S={secondsPerLogo:C.DEFAULTS.secondsPerLogo,fadeSeconds:C.DEFAULTS.fadeSeconds,audio:true,frameName:'',frame:null,logos:[],sel:-1};
+const S={secondsPerLogo:C.DEFAULTS.secondsPerLogo,fadeSeconds:C.DEFAULTS.fadeSeconds,audio:true,background:'black',frameName:'',frame:null,logos:[],sel:-1,configFrame:''};
+const DB={db:null,ok:false,ready:false,current:'p'+Date.now().toString(36),name:'プリセット 1',list:[]};
 const black=new Uint8Array(W*H*3),rgb=new Uint8Array(W*H*3);
 let uid=0,frameNo=0,playing=false,playT0=null,playF0=0,raf=0;
-const EX={on:false,stop:false};
+const EX={on:false,stop:false,kind:''};
 
 /* ================= 状態 → コマ ================= */
 const ready=()=>S.logos.filter(l=>l.src);
@@ -294,9 +404,10 @@ function draw(){
   if(t.total&&frameNo>=t.total)frameNo=t.total-1;
   if(!t.total)frameNo=0;
   composeFrame(frameNo,rgb);
-  const d=imgData.data;
-  for(let i=0,p=0;i<W*H;i++,p+=3){d[i*4]=rgb[p];d[i*4+1]=rgb[p+1];d[i*4+2]=rgb[p+2];d[i*4+3]=255;}
-  ctx.putImageData(imgData,0,0);
+  const d=imgData.data,alpha=S.background==='inside'&&S.frame&&!S.frame.leak;
+  if(alpha)C.maskRGBA(rgb,S.frame.rgb,S.frame.mask,d,true);
+  else for(let i=0,p=0;i<W*H;i++,p+=3){d[i*4]=rgb[p];d[i*4+1]=rgb[p+1];d[i*4+2]=rgb[p+2];d[i*4+3]=255;}
+  ctx.putImageData(imgData,0,0);$('#stageFrame').classList.toggle('alpha',!!alpha);
   const seek=$('#seek');seek.max=Math.max(0,t.total-1);seek.value=frameNo;
   $('#time').textContent=`${(frameNo/FPS).toFixed(2)} / ${(t.total/FPS).toFixed(2)} 秒`;
   $('#empty').hidden=!!(S.frame||S.logos.length);
@@ -333,21 +444,22 @@ async function decode(file){
   const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(bmp,0,0);bmp.close&&bmp.close();
   return {w:c.width,h:c.height,data:g.getImageData(0,0,c.width,c.height).data};
 }
-function setFrame(file,src){
-  let fitted=src;
+function setFrame(name,src,blob){
+  let rgbOut;
   if(src.w!==W||src.h!==H){
     /* 500×200 でない枠は、比率を保って全体が入るように縮める */
-    const k=Math.min(W/src.w,H/src.h);
-    const layer=C.resampleLayer(src,k,W/2,H/2),out=new Uint8Array(W*H*3);
-    C.composeRGB(black,layer,1,out);fitted={w:W,h:H,rgb:out};
+    const k=Math.min(W/src.w,H/src.h),layer=C.resampleLayer(src,k,W/2,H/2);
+    rgbOut=new Uint8Array(W*H*3);C.composeRGB(black,layer,1,rgbOut);
     $('#frameWarn').textContent=`枠が ${src.w}×${src.h} px です。${W}×${H} に合わせて縮めています（ぴったりの大きさで書き出した枠を使うと、にじみません）。`;$('#frameWarn').hidden=false;
   }else{
     /* 透明な部分は黒の上に重ねる */
-    const out=new Uint8Array(W*H*3),d=src.data;
-    for(let i=0,p=0;i<W*H;i++,p+=3){const a=d[i*4+3]/255;out[p]=Math.floor(d[i*4]*a+.5);out[p+1]=Math.floor(d[i*4+1]*a+.5);out[p+2]=Math.floor(d[i*4+2]*a+.5);}
-    fitted={w:W,h:H,rgb:out};$('#frameWarn').hidden=true;
+    rgbOut=new Uint8Array(W*H*3);const d=src.data;
+    for(let i=0,p=0;i<W*H;i++,p+=3){const a=d[i*4+3]/255;rgbOut[p]=Math.floor(d[i*4]*a+.5);rgbOut[p+1]=Math.floor(d[i*4+1]*a+.5);rgbOut[p+2]=Math.floor(d[i*4+2]*a+.5);}
+    $('#frameWarn').hidden=true;
   }
-  S.frame=fitted;S.frameName=file.name.normalize('NFC');
+  const mask=C.insideMask(rgbOut,W,H);
+  /* 真ん中まで「外側」になったら、枠の線がどこかで切れている */
+  S.frame={w:W,h:H,rgb:rgbOut,mask,leak:mask[(H>>1)*W+(W>>1)]===0,blob};S.frameName=name.normalize('NFC');
   $('#frameName').textContent='枠：'+S.frameName;
 }
 function thumb(src){
@@ -358,25 +470,32 @@ function thumb(src){
   for(let i=0;i<w*h;i++){im.data[i*4]=out[i*3];im.data[i*4+1]=out[i*3+1];im.data[i*4+2]=out[i*3+2];im.data[i*4+3]=255;}
   g.putImageData(im,0,0);return c.toDataURL();
 }
-function attach(l,src){l.src=src;l.thumb=thumb(src);l.layerKey='';}
-function addLogo(file,src){
-  const name=file.name.normalize('NFC'),waiting=S.logos.find(l=>!l.src&&C.sameName(l.file,name));
-  if(waiting){attach(waiting,src);return;}
-  const same=S.logos.find(l=>C.sameName(l.file,name));
-  if(same){attach(same,src);return;} /* 同じ名前のロゴは差し替え（大きさ・位置はそのまま） */
-  const l={id:++uid,file:name,...C.autoFit(src)};attach(l,src);S.logos.push(l);
+function attach(l,src,blob){l.src=src;l.blob=blob;l.thumb=thumb(src);l.layerKey='';}
+function addLogo(name,src,blob){
+  name=name.normalize('NFC');
+  /* 同じ名前のロゴは差し替え（大きさ・位置はそのまま） */
+  const same=S.logos.find(l=>!l.src&&C.sameName(l.file,name))||S.logos.find(l=>C.sameName(l.file,name));
+  if(same){attach(same,src,blob);return same;}
+  const l={id:++uid,file:name,...C.autoFit(src)};attach(l,src,blob);S.logos.push(l);return l;
 }
 function applyConfig(cfg){
   const old=S.logos;
-  S.secondsPerLogo=cfg.secondsPerLogo;S.fadeSeconds=cfg.fadeSeconds;S.audio=cfg.audio;
-  S.logos=cfg.logos.map(c=>{const had=old.find(l=>l.src&&C.sameName(l.file,c.file));const l={id:++uid,file:c.file.normalize('NFC'),scale:c.scale,x:c.x,y:c.y};if(had)attach(l,had.src);return l;});
+  S.secondsPerLogo=cfg.secondsPerLogo;S.fadeSeconds=cfg.fadeSeconds;S.audio=cfg.audio;S.background=cfg.background;
+  S.logos=cfg.logos.map(c=>{const had=old.find(l=>l.src&&C.sameName(l.file,c.file));const l={id:++uid,file:c.file.normalize('NFC'),scale:c.scale,x:c.x,y:c.y};if(had)attach(l,had.src,had.blob);return l;});
   S.configFrame=cfg.frame;S.sel=-1;
-  $('#sec').value=S.secondsPerLogo;$('#fade').value=S.fadeSeconds;$('#audio').checked=S.audio;
+  /* 名前をまだ付けていないプリセットには、設定JSON の名前を付ける */
+  if(cfg.name&&/^プリセット \d+$/.test(DB.name)){DB.name=cfg.name;renderPresets();}
+  syncInputs();
+}
+function syncInputs(){
+  $('#sec').value=S.secondsPerLogo;$('#fade').value=S.fadeSeconds;$('#audio').checked=S.audio;$('#bg').value=S.background;
 }
 /* files: File[]。as を渡すと種類を決め打ち（'frame' / 'logo'） */
 async function addFiles(files,as){
   files=[...files].sort((a,b)=>a.name.localeCompare(b.name,'ja'));
-  const jsons=as?[]:files.filter(isJson);let images=files.filter(f=>isImage(f)&&!isJson(f));
+  /* 設定JSON が複数あるときは sponsor-frame.json を優先（透明版などの別の設定は、あとから1つだけドロップして切り替える） */
+  const jsons=as?[]:files.filter(isJson).sort((a,b)=>(b.name==='sponsor-frame.json')-(a.name==='sponsor-frame.json'));
+  let images=files.filter(f=>isImage(f)&&!isJson(f));
   let loaded=0,skipped=0;const failed=[];
   if(jsons.length){
     try{
@@ -391,16 +510,21 @@ async function addFiles(files,as){
       const src=await decode(f),name=f.name.normalize('NFC');
       const listed=S.logos.some(l=>C.sameName(l.file,name));
       const asFrame=as==='frame'||(!as&&!listed&&((S.configFrame&&C.sameName(S.configFrame,name))||(src.w===W&&src.h===H)));
-      if(asFrame)setFrame(f,src);else addLogo(f,src);
+      if(asFrame)setFrame(name,src,f);else addLogo(name,src,f);
       loaded++;
     }catch(e){failed.push(f.name);}
   }
   if(S.sel<0&&ready().length)S.sel=S.logos.findIndex(l=>l.src);
-  refresh();
+  refresh();changed();
   if(failed.length)toast('読み込めませんでした：'+failed.join('、'));
   else if(!loaded)toast('読み込めるファイルがありませんでした（PNG / JPG / WebP / 設定JSON）');
   else if(skipped)toast(`設定JSON に無い画像 ${skipped} 点は読み込みませんでした`);
   return {loaded,failed,skipped};
+}
+/* 一覧の1行だけ、画像を差し替える（名前が違ってもよい。大きさ・位置はそのまま） */
+async function replaceLogo(l,file){
+  try{const src=await decode(file);l.file=file.name.normalize('NFC');attach(l,src,file);refresh();changed();seekTo(S.logos.indexOf(l));}
+  catch(e){toast('読み込めませんでした：'+file.name);}
 }
 /* ドロップされたフォルダの中身も拾う */
 async function filesFromDrop(dt){
@@ -439,7 +563,7 @@ function seekTo(index){
 }
 function move(from,to){
   if(to<0||to>=S.logos.length||from===to)return;
-  const sel=S.logos[S.sel],[l]=S.logos.splice(from,1);S.logos.splice(to,0,l);S.sel=S.logos.indexOf(sel);refresh();
+  const sel=S.logos[S.sel],[l]=S.logos.splice(from,1);S.logos.splice(to,0,l);S.sel=S.logos.indexOf(sel);refresh();changed();
 }
 function renderList(){
   const ul=$('#logos');ul.replaceChildren();
@@ -451,18 +575,18 @@ function renderList(){
     const b=document.createElement('b');b.textContent=`${i+1}. ${l.file}`;b.title=l.file;nm.append(b);
     if(!l.src){const m=document.createElement('i');m.textContent='画像なし';nm.append(m);}
     const mk=(text,label,fn,off)=>{const x=document.createElement('button');x.type='button';x.textContent=text;x.setAttribute('aria-label',label);x.title=label;x.disabled=!!off||EX.on;x.addEventListener('click',e=>{e.stopPropagation();fn();});return x;};
-    nm.append(mk('↑','上へ',()=>move(i,i-1),i===0),mk('↓','下へ',()=>move(i,i+1),i===S.logos.length-1),mk('×','削除',()=>{S.logos.splice(i,1);S.sel=Math.min(S.sel,S.logos.length-1);refresh();}));
+    nm.append(mk('↑','上へ',()=>move(i,i-1),i===0),mk('↓','下へ',()=>move(i,i+1),i===S.logos.length-1),mk('差替','このロゴの画像だけ差し替える',()=>{replaceTarget=l;$('#fileReplace').click();}),mk('×','削除',()=>{S.logos.splice(i,1);S.sel=Math.min(S.sel,S.logos.length-1);refresh();changed();}));
     const nums=document.createElement('div');nums.className='nums';
     const field=(label,key,min,max,step)=>{
       const lab=document.createElement('label'),inp=document.createElement('input');lab.textContent=label;
       Object.assign(inp,{type:'number',min,max,step,value:l[key],disabled:EX.on});
       inp.addEventListener('click',e=>e.stopPropagation());
-      inp.addEventListener('input',()=>{const v=Number(inp.value);if(inp.value===''||!Number.isFinite(v))return;l[key]=Math.max(min,Math.min(max,v));S.sel=i;markSel();seekTo(i);});
+      inp.addEventListener('input',()=>{const v=Number(inp.value);if(inp.value===''||!Number.isFinite(v))return;l[key]=Math.max(min,Math.min(max,v));S.sel=i;markSel();seekTo(i);changed();});
       inp.addEventListener('change',()=>{inp.value=l[key];});
       lab.append(inp);return lab;
     };
     nums.append(field('大きさ %','scale',.1,1000,.5),field('横 px','x',-500,500,.5),field('縦 px','y',-200,200,.5),
-      mk('自動','大きさと位置を自動に戻す',()=>{Object.assign(l,C.autoFit(l.src));S.sel=i;refresh();seekTo(i);},!l.src));
+      mk('自動','大きさと位置を自動に戻す',()=>{Object.assign(l,C.autoFit(l.src));S.sel=i;refresh();seekTo(i);changed();},!l.src));
     body.append(nm,nums);li.append(th,body);
     li.addEventListener('click',()=>{S.sel=i;markSel();seekTo(i);});
     li.addEventListener('keydown',e=>{if(e.target!==li)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();S.sel=i;markSel();seekTo(i);}});
@@ -477,14 +601,17 @@ function markSel(){document.querySelectorAll('#logos .logo').forEach((n,i)=>n.cl
 
 /* ================= タイミング・設定 ================= */
 const bindNum=(id,key,min,max)=>{const inp=$(id);
-  inp.addEventListener('input',()=>{const v=Number(inp.value);if(inp.value===''||!Number.isFinite(v))return;S[key]=Math.max(min,Math.min(max,v));draw();updateExportState();});
+  inp.addEventListener('input',()=>{const v=Number(inp.value);if(inp.value===''||!Number.isFinite(v))return;S[key]=Math.max(min,Math.min(max,v));draw();updateExportState();changed();});
   inp.addEventListener('change',()=>{inp.value=S[key];});};
 bindNum('#sec','secondsPerLogo',.5,60);bindNum('#fade','fadeSeconds',0,10);
-$('#audio').addEventListener('change',()=>{S.audio=$('#audio').checked;});
+$('#audio').addEventListener('change',()=>{S.audio=$('#audio').checked;changed();});
+$('#bg').addEventListener('change',()=>{S.background=$('#bg').value==='inside'?'inside':'black';draw();updateExportState();changed();});
+let replaceTarget=null;
+$('#fileReplace').addEventListener('change',()=>{const f=$('#fileReplace').files[0];$('#fileReplace').value='';if(f&&replaceTarget&&S.logos.includes(replaceTarget))replaceLogo(replaceTarget,f);replaceTarget=null;});
 $('#play').addEventListener('click',()=>setPlaying(!playing));
 $('#seek').addEventListener('input',()=>{setPlaying(false);frameNo=Number($('#seek').value);draw();});
 addEventListener('keydown',e=>{if(e.code!=='Space'||e.isComposing||e.target.closest('input,button,select,textarea,[tabindex]'))return;e.preventDefault();setPlaying(!playing);});
-const config=()=>C.buildConfig({secondsPerLogo:S.secondsPerLogo,fadeSeconds:S.fadeSeconds,audio:S.audio,frame:S.frameName,logos:S.logos});
+const config=()=>C.buildConfig({name:DB.name,secondsPerLogo:S.secondsPerLogo,fadeSeconds:S.fadeSeconds,audio:S.audio,background:S.background,frame:S.frameName,logos:S.logos});
 const stamp=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;};
 async function saveFile(blob,name){
   if(window.claude&&window.claude.use){
@@ -496,9 +623,10 @@ async function saveFile(blob,name){
 }
 $('#saveJson').addEventListener('click',()=>saveFile(new Blob([JSON.stringify(config(),null,2)+'\n'],{type:'application/json'}),'sponsor-frame.json'));
 
-/* ================= MP4 書き出し（WebCodecs でコマ送り） ================= */
-const status=$('#exStatus'),btnMp4=$('#btnMp4');
-const VIDEO_QP=8,VIDEO_BITRATE=3_000_000,AUDIO_RATE=48000,GOP=FPS;
+/* ================= 書き出し（WebCodecs でコマ送り） ================= */
+const status=$('#exStatus'),BTN={mp4:$('#btnMp4'),webm:$('#btnWebm'),zip:$('#btnZip')};
+const LABEL={mp4:'● MP4 を書き出す',webm:'● WebM（透過）を書き出す',zip:'● PNG 連番（ZIP・透過）を書き出す'};
+const VIDEO_QP=8,VIDEO_BITRATE=3_000_000,VP9_Q=12,AUDIO_RATE=48000,GOP=FPS;
 const COLOR={primaries:'smpte170m',transfer:'smpte170m',matrix:'smpte170m',fullRange:false};
 async function pickVideoConfig(){
   if(!('VideoEncoder' in window))return null;
@@ -513,23 +641,46 @@ async function pickVideoConfig(){
   }
   return null;
 }
+async function pickVp9Config(){
+  if(!('VideoEncoder' in window))return null;
+  for(const mode of [{bitrateMode:'quantizer'},{bitrateMode:'variable',bitrate:VIDEO_BITRATE}]){
+    const cfg={codec:'vp09.00.10.08',width:W,height:H,framerate:FPS,latencyMode:'quality',...mode};
+    try{if((await VideoEncoder.isConfigSupported(cfg)).supported)return cfg;}catch(_){}
+  }
+  return null;
+}
 async function pickAudioConfig(){
   if(!('AudioEncoder' in window))return null;
   const cfg={codec:'mp4a.40.2',sampleRate:AUDIO_RATE,numberOfChannels:2,bitrate:128000};
   try{if((await AudioEncoder.isConfigSupported(cfg)).supported)return cfg;}catch(_){}
   return null;
 }
-function exportBlocker(){
+const alphaMode=()=>S.background==='inside';
+function exportBlocker(kind){
+  kind=kind||(alphaMode()?'webm':'mp4');
   if(!S.frame)return '枠の画像を読み込んでください。';
   if(!ready().length)return 'ロゴを1点以上読み込んでください。';
-  if(!('VideoEncoder' in window))return 'このブラウザは MP4 の書き出しに対応していません（Chrome を使ってください）。';
-  if(!window.Mp4Muxer)return 'MP4 の部品を読み込めませんでした。ネットにつないで再読み込みしてください。';
+  if(kind==='mp4'){
+    if(alphaMode())return '透明は MP4 に入りません。WebM か PNG 連番を選ぶか、背景を「全面黒」に戻してください。';
+    if(!('VideoEncoder' in window))return 'このブラウザは MP4 の書き出しに対応していません（Chrome を使ってください）。';
+    if(!window.Mp4Muxer)return 'MP4 の部品を読み込めませんでした。ネットにつないで再読み込みしてください。';
+    return '';
+  }
+  if(!alphaMode())return '背景が「全面黒」のときは MP4 で書き出します。透明にするには、背景を「枠の内側だけ黒」にしてください。';
+  if(S.frame.leak)return '枠の線がどこかで切れていて、内側と外側を分けられません。線が閉じた枠の画像を使ってください。';
+  if(kind==='webm'&&!('VideoEncoder' in window))return 'このブラウザは WebM の書き出しに対応していません（Chrome を使ってください）。';
   return '';
 }
-function updateExportState(){const why=exportBlocker();btnMp4.disabled=!!why&&!EX.on;if(!EX.on)status.textContent=why;}
+function updateExportState(){
+  for(const k in BTN)BTN[k].disabled=EX.on?EX.kind!==k:!!exportBlocker(k);
+  if(!EX.on)status.textContent=exportBlocker();
+  $('#bgWarn').hidden=!(alphaMode()&&S.frame&&S.frame.leak);
+}
+const pause=()=>new Promise(r=>setTimeout(r,0));
+const backpressure=enc=>enc.encodeQueueSize>8?new Promise(r=>{enc.addEventListener('dequeue',r,{once:true});setTimeout(r,200);}):null;
 /* 1コマずつ描いてエンコードする。戻り値は MP4 の Blob（中止したら null） */
 async function buildMp4(onProgress){
-  const why=exportBlocker();if(why)throw new Error(why);
+  const why=exportBlocker('mp4');if(why)throw new Error(why);
   const vcfg=await pickVideoConfig();if(!vcfg)throw new Error('このブラウザは H.264 のエンコードに対応していません（Chrome を使ってください）。');
   const acfg=S.audio?await pickAudioConfig():null;
   if(S.audio&&!acfg)throw new Error('このブラウザは AAC の音声を作れません。「無音の音声トラックを入れる」を外すと映像だけで書き出せます。');
@@ -551,8 +702,8 @@ async function buildMp4(onProgress){
       if(key!==lastKey){composeFrame(i,buf);C.rgbToI420(buf,W,H,i420);lastKey=key;}
       const vf=new VideoFrame(i420,{format:'I420',codedWidth:W,codedHeight:H,timestamp:Math.round(i*1e6/FPS),duration:Math.round(1e6/FPS),colorSpace:COLOR});
       venc.encode(vf,{keyFrame:i%GOP===0,...(vcfg.bitrateMode==='quantizer'?{avc:{quantizer:VIDEO_QP}}:{})});vf.close();
-      if(venc.encodeQueueSize>8)await new Promise(r=>{venc.addEventListener('dequeue',r,{once:true});setTimeout(r,200);});
-      if(i%30===0){onProgress&&onProgress(i/total);await new Promise(r=>setTimeout(r,0));}
+      await backpressure(venc);
+      if(i%30===0){onProgress&&onProgress(i/total);await pause();}
     }
     await venc.flush();if(err)throw err;
     if(acfg){
@@ -578,38 +729,200 @@ async function buildMp4(onProgress){
     try{if(aenc&&aenc.state!=='closed')aenc.close();}catch(_){}
   }
 }
-async function exportMp4(){
-  if(EX.on){EX.stop=true;return;}
-  const why=exportBlocker();if(why){toast(why);return;}
-  EX.on=true;EX.stop=false;setPlaying(false);btnMp4.disabled=false;btnMp4.textContent='■ 中止';renderList();
+/* 透過つき WebM。ブラウザのエンコーダーは透明をそのまま受け取れないので、色の映像とアルファ（白黒）の映像を
+   別々に VP9 にして、WebM の中で 1 コマずつ組にする（OBS や Chrome が読める、普通のアルファつき WebM の形） */
+async function buildWebm(onProgress){
+  const why=exportBlocker('webm');if(why)throw new Error(why);
+  const cfg=await pickVp9Config();if(!cfg)throw new Error('このブラウザは VP9 のエンコードに対応していません（Chrome を使ってください）。');
+  const t=timing(),total=t.total,out={color:[],alpha:[]};let err=null;
+  const make=list=>{const e=new VideoEncoder({output:chunk=>{const b=new Uint8Array(chunk.byteLength);chunk.copyTo(b);list.push({data:b,key:chunk.type==='key'});},error:x=>{err=err||x;}});e.configure(cfg);return e;};
+  const cenc=make(out.color),aenc=make(out.alpha);
   try{
-    const blob=await buildMp4(p=>{status.textContent=`書き出し中… ${Math.round(p*100)}%`;});
-    if(blob)await saveFile(blob,`スポンサーフレーム_${stamp()}.mp4`);else toast('書き出しを中止しました');
-  }catch(e){console.error(e);toast('書き出しに失敗しました：'+(e&&e.message||e));}
-  finally{EX.on=false;EX.stop=false;btnMp4.textContent='● MP4 を書き出す';status.textContent='';renderList();draw();updateExportState();}
+    const buf=new Uint8Array(W*H*3),rgba=new Uint8Array(W*H*4),c420=new Uint8Array(W*H*3/2),a420=new Uint8Array(W*H*3/2).fill(128);
+    a420.set(S.frame.mask,0);let lastKey='';
+    const opts=i=>({keyFrame:i%GOP===0,...(cfg.bitrateMode==='quantizer'?{vp9:{quantizer:VP9_Q}}:{})});
+    for(let i=0;i<total;i++){
+      if(err)throw err;if(EX.stop)return null;
+      const {index,k}=C.locate(i,t.count,t.n),key=index+':'+C.opacityAt(k,t.n,t.f);
+      if(key!==lastKey){composeFrame(i,buf);C.maskRGBA(buf,S.frame.rgb,S.frame.mask,rgba,false);C.rgbToI420(rgba,W,H,c420,4);lastKey=key;}
+      const init={format:'I420',codedWidth:W,codedHeight:H,timestamp:Math.round(i*1e6/FPS),duration:Math.round(1e6/FPS)};
+      const cf=new VideoFrame(c420,{...init,colorSpace:COLOR}),af=new VideoFrame(a420,{...init,colorSpace:{...COLOR,fullRange:true}});
+      cenc.encode(cf,opts(i));aenc.encode(af,opts(i));cf.close();af.close();
+      await backpressure(cenc);await backpressure(aenc);
+      if(i%30===0){onProgress&&onProgress(i/total);await pause();}
+    }
+    await cenc.flush();await aenc.flush();if(err)throw err;
+    if(out.color.length!==total||out.alpha.length!==total)throw new Error('エンコード結果のコマ数が合いません');
+    const frames=out.color.map((c,i)=>({color:c.data,alpha:out.alpha[i].data,key:c.key&&out.alpha[i].key}));
+    onProgress&&onProgress(1);
+    return new Blob(C.muxWebmAlpha({width:W,height:H,fps:FPS,frames}),{type:'video/webm'});
+  }finally{
+    for(const e of [cenc,aenc])try{if(e.state!=='closed')e.close();}catch(_){}
+  }
 }
-btnMp4.addEventListener('click',exportMp4);
+/* 透過つき PNG の連番を ZIP に。同じ絵が続くコマは、作った PNG を使い回す */
+async function buildZip(onProgress){
+  const why=exportBlocker('zip');if(why)throw new Error(why);
+  const t=timing(),total=t.total,c=document.createElement('canvas');c.width=W;c.height=H;
+  const g=c.getContext('2d'),im=g.createImageData(W,H),buf=new Uint8Array(W*H*3),entries=[];
+  let lastKey='',png=null,crc=0;const digits=Math.max(4,String(total).length);
+  for(let i=0;i<total;i++){
+    if(EX.stop)return null;
+    const {index,k}=C.locate(i,t.count,t.n),key=index+':'+C.opacityAt(k,t.n,t.f);
+    if(key!==lastKey){
+      composeFrame(i,buf);C.maskRGBA(buf,S.frame.rgb,S.frame.mask,im.data,true);g.putImageData(im,0,0);
+      const blob=await new Promise(r=>c.toBlob(r,'image/png'));if(!blob)throw new Error('PNG を作れませんでした');
+      png=new Uint8Array(await blob.arrayBuffer());crc=C.crc32(png);lastKey=key;
+    }
+    entries.push({name:`sponsor-frame_${String(i+1).padStart(digits,'0')}.png`,data:png,crc});
+    if(i%30===0){onProgress&&onProgress(i/total);await pause();}
+  }
+  onProgress&&onProgress(1);
+  return new Blob(C.zipStore(entries),{type:'application/zip'});
+}
+const BUILD={mp4:buildMp4,webm:buildWebm,zip:buildZip};
+const FILE={mp4:s=>`スポンサーフレーム_${s}.mp4`,webm:s=>`スポンサーフレーム_透明_${s}.webm`,zip:s=>`スポンサーフレーム_透明_PNG連番_${s}.zip`};
+async function runExport(kind){
+  if(EX.on){if(EX.kind===kind)EX.stop=true;return;}
+  const why=exportBlocker(kind);if(why){toast(why);return;}
+  EX.on=true;EX.kind=kind;EX.stop=false;setPlaying(false);BTN[kind].textContent='■ 中止';renderList();updateExportState();
+  try{
+    const blob=await BUILD[kind](p=>{status.textContent=`書き出し中… ${Math.round(p*100)}%`;});
+    if(blob)await saveFile(blob,FILE[kind](stamp()));else toast('書き出しを中止しました');
+  }catch(e){console.error(e);toast('書き出しに失敗しました：'+(e&&e.message||e));}
+  finally{EX.on=false;EX.stop=false;BTN[kind].textContent=LABEL[kind];status.textContent='';renderList();draw();updateExportState();}
+}
+for(const k in BTN)BTN[k].addEventListener('click',()=>runExport(k));
 
 /* 共通の書き出しダイアログ（MOTION LAB）。読み込めない環境では下のボタンをそのまま出す */
 function setupExport(){
   updateExportState();
   const X=window.MLExportUI;
   if(!X){$('#mlExport').addEventListener('click',()=>$('#exportNative').classList.toggle('show'));return;}
+  const can=kind=>()=>{const why=exportBlocker(kind);return why?{ok:false,reason:why}:{ok:true};};
   X.register({
     id:'sponsor-frame',title:'Sponsor Frame',trigger:'#mlExport',busy:()=>EX.on,status:['#exStatus'],cancel:()=>{if(EX.on)EX.stop=true;},
-    formats:[{id:'mp4',label:'MP4（H.264 · コマ送り）',button:'#btnMp4',available:()=>{const why=exportBlocker();return why?{ok:false,reason:why}:{ok:true};},
-      note:()=>'1コマずつ作って H.264 にエンコードします。PCが重くてもコマ落ちしません。'}],
+    formats:[
+      {id:'mp4',label:'MP4（H.264 · 全面黒）',button:'#btnMp4',available:can('mp4'),note:()=>'1コマずつ作って H.264 にエンコードします。PCが重くてもコマ落ちしません。'},
+      {id:'webm',label:'WebM（VP9 · 枠の外が透明）',button:'#btnWebm',available:can('webm'),note:()=>'OBS のメディアソースなど、透明に対応した再生側で配信画面に重ねられます。音声は入りません。'},
+      {id:'png-sequence',label:'PNG 連番（ZIP · 枠の外が透明）',button:'#btnZip',available:can('zip'),note:()=>'1コマ1枚の透過 PNG。編集ソフトで ProRes 4444 などに変換するときの元にできます。'}
+    ],
     fields:{
       size:(f,ui)=>ui.readout('出力サイズ',`${W} × ${H} px · 固定`),
-      alpha:(f,ui)=>ui.readout('透過','非対応','枠の透明な部分は黒になります。'),
+      alpha:(f,ui)=>f.id==='mp4'?ui.readout('透過','非対応','全面が黒の背景になります。'):ui.readout('透過','あり','枠の内側だけ黒、外側は透明です。'),
       fps:(f,ui)=>ui.readout('FPS',`${FPS} fps · 固定`),
-      extra:(f,ui)=>[ui.readout('長さ',()=>{const t=timing();return `${(t.total/FPS).toFixed(2)} 秒（ロゴ ${t.count} 点 × ${S.secondsPerLogo} 秒）`;}),ui.field('音声',$('#audioRow'))]
+      extra:(f,ui)=>[ui.readout('長さ',()=>{const t=timing();return `${(t.total/FPS).toFixed(2)} 秒（ロゴ ${t.count} 点 × ${S.secondsPerLogo} 秒）`;}),...(f.id==='mp4'?[ui.field('音声',$('#audioRow'))]:[])]
     }
   });
 }
+
+/* ================= この端末のブラウザへの保存（IndexedDB）。素材はどこにも送らない ================= */
+const idb=req=>new Promise((res,rej)=>{req.onsuccess=()=>res(req.result);req.onerror=()=>rej(req.error);});
+const newId=()=>'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const stores=(name,mode)=>DB.db.transaction(name,mode||'readonly').objectStore(name);
+const storeNote=$('#storeNote');
+let saveT=0,restoring=false;
+function snapshot(){
+  return {id:DB.current,name:DB.name,updatedAt:Date.now(),config:config(),
+    frame:S.frame&&S.frame.blob?{name:S.frameName,blob:S.frame.blob}:null,
+    logos:S.logos.filter(l=>l.blob).map(l=>({file:l.file,blob:l.blob}))};
+}
+function storeOff(e){
+  DB.ok=false;if(e)console.warn('保存できません',e);
+  storeNote.textContent='このウィンドウでは保存できません（シークレットウィンドウなど）。今回かぎりで、そのまま使えます。';
+  for(const id of ['#preset','#presetName','#presetDup','#presetNew','#presetDel','#storeClear'])$(id).disabled=true;
+}
+/* 変更のたびに呼ぶ。少し待ってまとめて保存する */
+function changed(){
+  if(!DB.ok||restoring)return;
+  clearTimeout(saveT);saveT=setTimeout(()=>{saveT=0;saveNow();},400);
+}
+async function saveNow(){
+  clearTimeout(saveT);saveT=0;
+  if(!DB.ok||restoring)return;
+  try{
+    const snap=snapshot();
+    await idb(stores('presets','readwrite').put(snap));await idb(stores('meta','readwrite').put(DB.current,'current'));
+    if(!DB.list.some(p=>p.id===snap.id))DB.list.push({id:snap.id,name:snap.name});else DB.list.find(p=>p.id===snap.id).name=snap.name;
+    renderPresets();
+    storeNote.textContent='枠・ロゴ・設定は、この端末のブラウザに保存しています（どこにも送りません）。次に開いたとき、そのまま続きから使えます。';
+  }catch(e){storeOff(e);}
+}
+function resetState(){
+  setPlaying(false);
+  Object.assign(S,{secondsPerLogo:C.DEFAULTS.secondsPerLogo,fadeSeconds:C.DEFAULTS.fadeSeconds,audio:true,background:'black',frameName:'',frame:null,logos:[],sel:-1,configFrame:''});
+  frameNo=0;$('#frameName').textContent='枠：まだありません';$('#frameWarn').hidden=true;syncInputs();
+}
+async function restore(p){
+  restoring=true;
+  try{
+    resetState();DB.current=p.id;DB.name=p.name||'プリセット';renderPresets();
+    try{applyConfig(C.parseConfig(p.config));}catch(_){}
+    DB.name=p.name||DB.name;
+    if(p.frame)try{setFrame(p.frame.name,await decode(p.frame.blob),p.frame.blob);}catch(e){console.warn(e);}
+    for(const item of p.logos||[]){
+      const l=S.logos.find(x=>!x.src&&C.sameName(x.file,item.file));
+      if(l)try{attach(l,await decode(item.blob),item.blob);}catch(e){console.warn(e);}
+    }
+    if(ready().length)S.sel=S.logos.findIndex(l=>l.src);
+  }finally{restoring=false;}
+  renderPresets();refresh();
+}
+function renderPresets(){
+  const sel=$('#preset');sel.replaceChildren();
+  const list=DB.list.some(p=>p.id===DB.current)?DB.list:[...DB.list,{id:DB.current,name:DB.name}];
+  for(const p of list){const o=document.createElement('option');o.value=p.id;o.textContent=p.id===DB.current?DB.name:p.name;o.selected=p.id===DB.current;sel.append(o);}
+  if(document.activeElement!==$('#presetName'))$('#presetName').value=DB.name;
+}
+const nextName=()=>{let n=DB.list.length+1;while(DB.list.some(p=>p.name==='プリセット '+n))n++;return 'プリセット '+n;};
+const busyGuard=fn=>async(...a)=>{if(EX.on)return toast('書き出し中は切り替えられません');try{await fn(...a);}catch(e){storeOff(e);}};
+async function initStore(){
+  try{
+    if(!('indexedDB' in window))throw new Error('IndexedDB がありません');
+    const open=indexedDB.open('motion-lab-sponsor-frame',1);
+    open.onupgradeneeded=()=>{const d=open.result;d.createObjectStore('presets',{keyPath:'id'});d.createObjectStore('meta');};
+    DB.db=await idb(open);
+    const all=await idb(stores('presets').getAll()),cur=await idb(stores('meta').get('current'));
+    DB.list=all.sort((a,b)=>a.updatedAt-b.updatedAt).map(p=>({id:p.id,name:p.name}));DB.ok=true;
+    storeNote.textContent='枠・ロゴ・設定は、この端末のブラウザに保存されます（どこにも送りません）。';
+    /* 読み込みを待っているあいだに素材を入れ始めていたら、そちらを優先する */
+    if(all.length&&!S.frame&&!S.logos.length){await restore(all.find(p=>p.id===cur)||all[all.length-1]);storeNote.textContent='前回の続きを、この端末のブラウザから読み込みました（素材はどこにも送りません）。';}
+    else{renderPresets();if(S.frame||S.logos.length)changed();}
+  }catch(e){storeOff(e);}
+  DB.ready=true;
+}
+$('#preset').addEventListener('change',busyGuard(async()=>{
+  const id=$('#preset').value;if(id===DB.current)return;
+  await saveNow();const p=await idb(stores('presets').get(id));if(p){await restore(p);await idb(stores('meta','readwrite').put(id,'current'));}
+}));
+$('#presetName').addEventListener('input',()=>{DB.name=$('#presetName').value.trim().slice(0,60)||'プリセット';renderPresets();changed();});
+$('#presetDup').addEventListener('click',busyGuard(async()=>{
+  await saveNow();DB.current=newId();DB.name=(DB.name+' のコピー').slice(0,60);await saveNow();toast('複製しました。いまは「'+DB.name+'」を編集しています');
+}));
+$('#presetNew').addEventListener('click',busyGuard(async()=>{
+  await saveNow();resetState();DB.current=newId();DB.name=nextName();refresh();await saveNow();
+}));
+$('#presetDel').addEventListener('click',busyGuard(async()=>{
+  if(!confirm(`「${DB.name}」を、このブラウザから削除します。元に戻せません。`))return;
+  clearTimeout(saveT);saveT=0;await idb(stores('presets','readwrite').delete(DB.current));
+  DB.list=DB.list.filter(p=>p.id!==DB.current);
+  const next=DB.list.length?await idb(stores('presets').get(DB.list[DB.list.length-1].id)):null;
+  if(next){await restore(next);await idb(stores('meta','readwrite').put(next.id,'current'));}
+  else{resetState();DB.current=newId();DB.name='プリセット 1';renderPresets();refresh();}
+}));
+$('#storeClear').addEventListener('click',busyGuard(async()=>{
+  if(!confirm('このブラウザに保存した枠・ロゴ・設定を、プリセットごとすべて消します。元に戻せません。'))return;
+  clearTimeout(saveT);saveT=0;await idb(stores('presets','readwrite').clear());await idb(stores('meta','readwrite').clear());
+  DB.list=[];resetState();DB.current=newId();DB.name='プリセット 1';renderPresets();refresh();
+  storeNote.textContent='保存を消しました。新しく読み込むと、またこの端末のブラウザに保存されます。';
+}));
+addEventListener('pagehide',()=>{if(saveT)saveNow();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&saveT)saveNow();});
+
 if(document.readyState==='complete')setupExport();else addEventListener('load',setupExport);
-refresh();
-window.SponsorFrame={state:S,core:C,addFiles,config,buildMp4,composeFrame,timing};
+syncInputs();renderPresets();refresh();
+const storeReady=initStore();
+window.SponsorFrame={state:S,core:C,addFiles,config,buildMp4,buildWebm,buildZip,composeFrame,timing,store:DB,storeReady,saveNow};
 })();
 </script>
 </body>

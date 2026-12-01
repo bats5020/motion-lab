@@ -106,8 +106,55 @@ const server = http.createServer((req, res) => {
       console.log('ffprobe: h264 500x200 60fps 120 frames 2.000 s + aac 48 kHz stereo ' + a.duration + ' s');
     } else console.log('ffprobe が無いので MP4 の箱だけ確認しました');
     assert.equal(await page.textContent('#exStatus'), '');
+
+    // 透明：枠の内側だけ黒。プレビューの角が透明になり、MP4 は選べなくなる
+    await page.keyboard.press('Escape');
+    await page.selectOption('#bg', 'inside');
+    assert.deepEqual(await page.evaluate(() => {const d=document.querySelector('#cv').getContext('2d').getImageData(0,0,500,200).data;return [d[3],d[(100*500+250)*4+3],d[(6*500+250)*4+3]];}), [0,255,255]);
+    assert.equal(await page.isDisabled('#btnMp4'), true);
+    await page.click('#mlExport');
+    await page.locator('#mlUnifiedExport select').first().selectOption('webm');
+    download = page.waitForEvent('download', {timeout:120000});
+    await page.locator('#mlUnifiedExport').getByRole('button',{name:/WebM（透過）を書き出す/}).click();
+    const webmFile = path.join(output, 'sponsor-frame-qa.webm');
+    await (await download).saveAs(webmFile);
+    const webm = fs.readFileSync(webmFile);
+    assert.equal(webm.readUInt32BE(0), 0x1A45DFA3);
+    assert.ok(webm.includes(Buffer.from('V_VP9')) && webm.includes(Buffer.from([0x53,0xC0,0x81,0x01])), 'VP9 + AlphaMode');
+    const wprobe = spawnSync('ffprobe', ['-v','error','-show_entries','stream=codec_name,width,height,avg_frame_rate:stream_tags=alpha_mode:format=duration','-of','json',webmFile], {encoding:'utf8'});
+    if (wprobe.status === 0) {
+      const info = JSON.parse(wprobe.stdout), v = info.streams[0];
+      assert.deepEqual([v.codec_name,v.width,v.height,v.avg_frame_rate,v.tags.alpha_mode,Number(info.format.duration)], ['vp9',500,200,'60/1','1',2]);
+      console.log('ffprobe: vp9 500x200 60fps alpha_mode=1 2.000 s');
+    }
+    await page.locator('#mlUnifiedExport select').first().selectOption('png-sequence');
+    download = page.waitForEvent('download', {timeout:120000});
+    await page.locator('#mlUnifiedExport').getByRole('button',{name:/PNG 連番/}).click();
+    const zipFile = path.join(output, 'sponsor-frame-qa.zip');
+    await (await download).saveAs(zipFile);
+    const zip = fs.readFileSync(zipFile);
+    assert.equal(zip.readUInt32LE(0), 0x04034b50);
+    assert.equal(zip.readUInt16LE(zip.length - 22 + 10), 120);
+    assert.ok(zip.includes(Buffer.from('sponsor-frame_0120.png')));
+    await page.keyboard.press('Escape');
+
+    // この端末のブラウザへの保存：開き直すと、枠・ロゴ・並び・背景がそのまま戻り、すぐ書き出せる
+    const before = await page.evaluate(async () => {await SponsorFrame.saveNow();return JSON.stringify(SponsorFrame.config());});
+    await page.reload({waitUntil:'load'});
+    await page.evaluate(() => SponsorFrame.storeReady);
+    assert.equal(await page.evaluate(() => JSON.stringify(SponsorFrame.config())), before);
+    assert.equal(await page.evaluate(() => SponsorFrame.timing().count), 2);
+    assert.equal(await page.inputValue('#bg'), 'inside');
+    assert.match(await page.textContent('#storeNote'), /この端末のブラウザ/);
+    assert.equal(await page.evaluate(async () => (await SponsorFrame.buildWebm()).size > 1000), true);
+    page.once('dialog', d => d.accept());
+    await page.click('#storeClear');
+    await page.waitForFunction(() => !SponsorFrame.state.frame && SponsorFrame.state.logos.length === 0);
+    await page.reload({waitUntil:'load'});
+    await page.evaluate(() => SponsorFrame.storeReady);
+    assert.equal(await page.isVisible('#empty'), true);
     assert.deepEqual(errors, []);
-    console.log('PASS: sponsor-frame — load, auto-sort, compose, reorder, JSON, MP4 export (' + mp4.length + ' bytes)');
+    console.log('PASS: sponsor-frame — load, auto-sort, compose, play, reorder, JSON, MP4 / alpha WebM / PNG zip export, browser storage');
   } finally {
     await browser.close();
     server.close();
