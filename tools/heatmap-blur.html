@@ -228,7 +228,13 @@ textarea:focus,select:focus,input[type=text]:focus{outline:none;border-color:var
 
       <div id="srcImage" class="hide">
         <button class="btn wide" id="imgUp">画像を読み込む（PNG / JPG / SVG）</button>
-        <div class="hint">透過PNG・SVGは形（アルファ）を、それ以外は明るさを熱源として使います。</div>
+        <div id="imageHeatBox" class="hide">
+          <div class="sub">透過画像の熱源</div>
+          <div class="seg" id="imageHeatSeg" role="group" aria-label="透過画像の熱源">
+            <button data-v="auto">自動</button><button data-v="luma">明るさ</button><button data-v="shape">形（アルファ）</button>
+          </div>
+        </div>
+        <div class="hint" id="imageHint"></div>
       </div>
 
       <div id="srcVideo" class="hide">
@@ -244,7 +250,7 @@ textarea:focus,select:focus,input[type=text]:focus{outline:none;border-color:var
         <div class="prow"><span>反転</span><input type="checkbox" id="invert"></div>
         <div class="prow"><span>黒レベル</span><input type="range" id="lo" min="0" max="0.95" step="0.01"><span class="pv"></span></div>
         <div class="prow"><span>白レベル</span><input type="range" id="hi" min="0.05" max="1" step="0.01"><span class="pv"></span></div>
-        <div class="hint">黒レベルを上げると暗い背景が消えて、明るい部分だけが熱を持ちます。</div>
+        <div class="hint" id="levelHint"></div>
       </div>
 
       <div class="prow" id="fitRow"><span>大きさ</span><input type="range" id="fit" min="20" max="100" step="1"><span class="pv"></span></div>
@@ -319,7 +325,7 @@ textarea:focus,select:focus,input[type=text]:focus{outline:none;border-color:var
       <div class="prow"><span>位相</span><input type="range" id="phase" min="-1" max="1" step="0.01"><span class="pv"></span></div>
       <div class="sub">背景</div>
       <div class="prow"><div class="seg" id="bgSeg" style="flex:1;margin:0"><button data-v="black">黒</button><button data-v="color">色</button><button data-v="alpha">透過</button></div><input type="color" id="bgColor" style="width:30px;height:28px;padding:0;border:1px solid var(--line);border-radius:5px;background:var(--panel2);cursor:pointer" aria-label="背景色"></div>
-      <div class="hint" id="bgHint">「色」は配色の光を背景色の上に重ねます。透過は PNG 保存のみで、録画では黒になります。</div>
+      <div class="hint" id="bgHint"></div>
       <div class="prow"><span>周回</span><input type="checkbox" id="wrap"><span style="flex:1;color:var(--faint);font-size:10px">位相を回したとき色を一周させる</span></div>
     </section>
 
@@ -342,7 +348,7 @@ textarea:focus,select:focus,input[type=text]:focus{outline:none;border-color:var
       <div class="prow"><span>プレビュー</span><div class="seg" id="qSeg" style="flex:1;margin:0"><button data-v="0.5">軽量</button><button data-v="1">等倍</button></div></div>
       <div class="btnrow"><button class="btn" id="png">PNG保存</button><button class="btn primary" id="mov">ロスレスMOV</button></div>
       <div class="btnrow"><button class="btn" id="rec">● 動画を書き出す</button></div>
-      <div class="hint" id="recHint">録画はループ1周ぶんを等倍・30fpsで1コマずつ収録（ブラウザに応じてMP4かWebM）。透過は PNG のみ対応。</div>
+      <div class="hint" id="recHint">透過は PNG とロスレスMOV に対応しています。MP4 / WebM は背景を「黒」か「色」にしてください。</div>
     </section>
 
     <section id="secPresets">
@@ -419,7 +425,7 @@ const FONTS = [
 const DEFAULTS = {
   src:"text", text:"AFTER\nGLOW", font:"archivo", weight:800, stretch:128, track:0, lead:84, skew:0,
   pattern:"stripes", pdens:12, pthick:42, pangle:0, invert:false,
-  vfx:"map", ivfx:"heat", layoutPreset:"u19-qualifier", layout:null, adobeKit:"yhz3hqi",
+  vfx:"map", ivfx:"heat", imageHeat:"auto", photoBg:"alpha", layoutPreset:"u19-qualifier", layout:null, adobeKit:"yhz3hqi",
   fit:82, posy:0, cover:true, lo:0, hi:1, partial:false, pdir:"up", pth:0.55, pfe:0.04,
   sMode:"seq", sMethod:"split", sAmount:1.25, sSteps:3, sTrans:0.18, sKeep:true, sSeed:"11", goo:0,
   minB:3, maxB:32, curve:1.8, aniso:1.8, szAdapt:1, mszAdapt:0,
@@ -443,6 +449,8 @@ function load(){
 function normalizeState(s){
   const d = clone(DEFAULTS); d.stops = clone(PALETTES[d.palette]);
   if(s&&typeof s==="object") Object.assign(d, clone(s));
+  if(!["auto","luma","shape"].includes(d.imageHeat)) d.imageHeat="auto";
+  if(!["alpha","black","color"].includes(d.photoBg)) d.photoBg="alpha";
   d.maxB=Math.min(80,d.maxB); d.minB=Math.min(40,d.minB);
   // 配色はプリセットから選ぶだけ。以前に個別編集した配色は、いちばん近いプリセットへ戻す
   if(!d.layout||!Array.isArray(d.layout.items)) d.layout=clone(LAYOUT_PRESETS[d.layoutPreset]||LAYOUT_PRESETS["u19-qualifier"]);
@@ -480,7 +488,8 @@ void main(){ // ソース（文字・画像・動画のコマ）を熱源マス�
   float v=(u_alphaMode==1)?c.a:dot(c.rgb,vec3(.2126,.7152,.0722));
   if(u_invert==1) v=1.-v;
   v=clamp((v-u_lo)/max(.001,u_hi-u_lo),0.,1.);
-  o=vec4(v,0,0,1); }`;
+  // 写真の完全透明な余白は、反転してもブラーの熱源にしない。
+  o=vec4(u_alphaMode==0 && c.a==0. ? 0. : v,0,0,1); }`;
 const FS_THRESH = `#version 300 es
 precision highp float; in vec2 v_uv; out vec4 o; uniform sampler2D u_t; uniform float u_c;
 void main(){ float v=texture(u_t,v_uv).r; o=vec4(smoothstep(u_c-.07,u_c+.07,v),0,0,1); }`; // しきい値を下げるほど線が太って溶ける // ぼかして二値化＝重なった文字が丸く溶け合う
@@ -500,7 +509,7 @@ const NLV = 8;
 const FS_COMP = `#version 300 es
 precision highp float; in vec2 v_uv; out vec4 o;
 uniform sampler2D L0,L1,L2,L3,L4,L5,L6,L7; uniform sampler2D u_lut, u_src, u_szm;
-uniform int u_partial; uniform float u_pth, u_pfe, u_pdir;
+uniform int u_partial, u_photo; uniform float u_pth, u_pfe, u_pdir;
 uniform float u_sig[${NLV}];
 uniform vec2 u_pt[4]; uniform float u_val[4]; uniform float u_aspect, u_pow;
 uniform float u_minB,u_maxB,u_curve, u_gain,u_gamma,u_phase; uniform int u_wrap;
@@ -567,17 +576,29 @@ float pointMap(vec2 uv){
   for(int i=0;i<4;i++){ vec2 q=vec2(u_pt[i].x*u_aspect,u_pt[i].y); float w=1./pow(length(p-q)+.035,u_pow); ws+=w; vs+=w*u_val[i]; }
   return vs/ws; }
 float blurMap(vec2 uv){ return u_flame==1?flameMap(uv):pointMap(uv); }
+// マップのみ・ブラーありの共通の仕上げ。写真の熱量は色にだけ使う。
+vec4 colorize(float I){
+  float t=I+u_phase; t=(u_wrap==1)?fract(t):clamp(t,0.,1.);
+  vec3 col=texture(u_lut,vec2(t*255./256.+.5/256.,.5)).rgb;
+  if(u_photo==0 && u_alpha==0) col=onBg(col,I);
+  if(u_partial==1){
+    float tc=clamp(I+u_phase,0.,1.); float k=smoothstep(u_pth-u_pfe-1e-4,u_pth+u_pfe+1e-4,tc); if(u_pdir<0.) k=1.-k;
+    vec4 sc=texture(u_src,v_uv); col=mix(sc.rgb,col,k);
+    if(u_photo==0 && u_alpha==1) return vec4(col,max(k*clamp(I*7.,0.,1.),(1.-k)*sc.a));
+  }
+  if(u_photo==1){
+    // WebGL はストレートアルファ。半透明の毛先も色を割り戻さず、配置後の元画像のαで合成する。
+    float a=texelFetch(u_src,ivec2(gl_FragCoord.xy),0).a;
+    if(u_alpha==1) return vec4(a==0. ? vec3(0.) : col,a);
+    return vec4(mix(u_bgon==1 ? u_bgcol : vec3(0.),col,a),1.);
+  }
+  if(u_alpha==1){ float a=clamp(I*7.,0.,1.); return vec4(clamp(col/max(a,.0001),0.,1.),a); }
+  return vec4(clamp(col,0.,1.),1.);
+}
 void main(){
-  if(u_direct==1){ // 動画：グラデーションマップだけ（ブラー・グレインなし）
+  if(u_direct==1){ // 画像・動画：グラデーションマップだけ（ブラー・グレインなし）
     float I=pow(clamp(texture(L0,v_uv).r*u_gain,0.,1.),u_gamma);
-    float t=I+u_phase; t=(u_wrap==1)?fract(t):clamp(t,0.,1.);
-    vec3 col=texture(u_lut,vec2(t*255./256.+.5/256.,.5)).rgb;
-    if(u_alpha==0) col=onBg(col,I);
-    if(u_partial==1){ // しきい値の片側だけ配色、反対側は元の動画の色
-      float tc=clamp(I+u_phase,0.,1.); float k=smoothstep(u_pth-u_pfe-1e-4,u_pth+u_pfe+1e-4,tc); if(u_pdir<0.) k=1.-k;
-      vec4 sc=texture(u_src,v_uv); col=mix(sc.rgb,col,k);
-      if(u_alpha==1){ o=vec4(col,max(k*clamp(I*7.,0.,1.),(1.-k)*sc.a)); return; } }
-    if(u_alpha==1){ float a=clamp(I*7.,0.,1.); o=vec4(clamp(col/max(a,.0001),0.,1.),a); } else o=vec4(col,1.);
+    o=colorize(I);
     return; }
   float m=blurMap(v_uv);
   float s=mix(u_minB,u_maxB,pow(clamp(m,0.,1.),u_curve));
@@ -601,16 +622,7 @@ void main(){
   vec2 gp=gl_FragCoord.xy/u_gsize+u_gseed*vec2(37.13,11.71);
   float n=mix(hash(floor(gp)),hash(gl_FragCoord.xy+u_gseed*91.7),.45)-.5;
   I=clamp(I+n*u_grain*1.4*smoothstep(.5,.95,I),0.,1.);
-  float t=I+u_phase; t=(u_wrap==1)?fract(t):clamp(t,0.,1.);
-  vec3 col=texture(u_lut,vec2(t*255./256.+.5/256.,.5)).rgb;
-  if(u_partial==1){ // 動画＋ブラー：ぼけた明るさで「熱い側」を決め、反対側はくっきりした元の動画の色
-    if(u_alpha==0) col=onBg(col,I);
-    float tc=clamp(I+u_phase,0.,1.); float kk=smoothstep(u_pth-u_pfe-1e-4,u_pth+u_pfe+1e-4,tc); if(u_pdir<0.) kk=1.-kk;
-    vec4 sc=texture(u_src,v_uv); col=mix(sc.rgb,col,kk);
-    if(u_alpha==1){ float a=max(kk*clamp(I*7.,0.,1.),(1.-kk)*sc.a); o=vec4(clamp(col,0.,1.),a); } else o=vec4(clamp(col,0.,1.),1.);
-    return; }
-  if(u_alpha==1){ float a=clamp(I*7.,0.,1.); o=vec4(col/max(a,.0001),a); o.rgb=clamp(o.rgb,0.,1.); }
-  else o=vec4(clamp(onBg(col,I),0.,1.),1.);
+  o=colorize(I);
 }`;
 function sh(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s}
 function prog(fs){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,VS));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,fs));gl.bindAttribLocation(p,0,"p");gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
@@ -636,7 +648,14 @@ function drawTo(target,w,h){ gl.bindFramebuffer(gl.FRAMEBUFFER,target?target.fb:
 /* ---------- source mask (2D canvas) ---------- */
 const srcCv = document.createElement("canvas");
 const sctx = srcCv.getContext("2d",{willReadFrequently:false});
-let userImage=null, userFontFamily=null;
+let userImage=null, userFontFamily=null, detectedHeat=null;
+// 透過のない画像・動画・文字には従来の熱源と背景を使う。
+function imageHeat(){
+  if(S.src!=="image" || !detectedHeat) return null;
+  return S.imageHeat==="auto" ? detectedHeat : S.imageHeat;
+}
+function bgKey(){ return imageHeat()==="luma" ? "photoBg" : "bg"; }
+function backgroundMode(){ return S[bgKey()]; }
 
 function fontDef(){ return FONTS.find(f=>f.id===S.font) || (S.font==="upload"&&userFontFamily ? {id:"upload",family:userFontFamily,weight:S.weight,wide:1} : FONTS[0]); }
 function fontStr(f,px){
@@ -647,7 +666,7 @@ function fontStr(f,px){
 function drawSource(W,H){
   srcCv.width=W; srcCv.height=H;
   const c=sctx; c.setTransform(1,0,0,1,0,0);
-  if(S.src==="image"&&userImage&&userImageAlpha) c.clearRect(0,0,W,H); // 透過画像はアルファを熱源にする
+  if(imageHeat()) c.clearRect(0,0,W,H);
   else { c.fillStyle="#000"; c.fillRect(0,0,W,H); }
   c.fillStyle="#fff";
   const cx=W/2, cy=H/2+S.posy/100*H, fit=S.fit/100;
@@ -931,15 +950,21 @@ function buildSizeMap(W,H){
 const fsz={cv:document.createElement("canvas"), out:document.createElement("canvas"), bl:document.createElement("canvas")};
 function buildFeatureSizeMap(W,H){
   // 動画の再生中は毎コマ測らず、少し間引く（線の太さはコマごとにはほとんど変わらない）。書き出し・停止中は毎回測る
-  const now=performance.now(), key=W+"x"+H+"|"+S.mszAdapt+"|"+S.lo+"|"+S.hi+"|"+S.invert+"|"+S.cover+"|"+S.fit;
+  const now=performance.now(), key=S.src+"|"+W+"x"+H+"|"+S.mszAdapt+"|"+S.lo+"|"+S.hi+"|"+S.invert+"|"+S.cover+"|"+S.fit;
   if(S.src==="video"&&playing&&!recording&&fsz.key===key&&now-fsz.at<250) return;
   fsz.key=key; fsz.at=now;
   const k=Math.max(1,Math.ceil(W/360)), w=Math.max(8,Math.round(W/k)), h=Math.max(8,Math.round(H/k)), N=w*h;
   const cv=fsz.cv; cv.width=w; cv.height=h; const c=cv.getContext("2d",{willReadFrequently:true});
   c.imageSmoothingQuality="high"; c.clearRect(0,0,w,h); c.drawImage(srcCv,0,0,w,h);
-  const px=c.getImageData(0,0,w,h).data, alphaMode=S.src==="image"&&userImageAlpha, lo=S.lo, hi=Math.max(S.lo+.01,S.hi);
+  const px=c.getImageData(0,0,w,h).data, heat=imageHeat(), lo=S.lo, hi=Math.max(S.lo+.01,S.hi);
   const cov=new Float32Array(N);
-  for(let i=0;i<N;i++){ const j=i*4; let v=alphaMode?px[j+3]/255:(.2126*px[j]+.7152*px[j+1]+.0722*px[j+2])/255; if(S.invert) v=1-v; cov[i]=Math.min(1,Math.max(0,(v-lo)/(hi-lo))); }
+  for(let i=0;i<N;i++){
+    const j=i*4;
+    if(heat==="luma" && !px[j+3]) continue;
+    let v=heat==="shape"?px[j+3]/255:(.2126*px[j]+.7152*px[j+1]+.0722*px[j+2])/255;
+    if(S.invert) v=1-v;
+    cov[i]=Math.min(1,Math.max(0,(v-lo)/(hi-lo)));
+  }
   // 1) 内側の距離（外へ出るまでのマス数）
   const INF=1e9, d=new Float32Array(N), D2=1.4142;
   for(let i=0;i<N;i++) d[i]=cov[i]>=.5?INF:0;
@@ -987,7 +1012,7 @@ function rebuildLevels(){
   // ソース → 熱源マスク
   const media=S.src==="image"||S.src==="video";
   gl.useProgram(P_PREP.p); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(P_PREP.u.u_t,0);
-  gl.uniform1i(P_PREP.u.u_alphaMode,(S.src==="image"&&userImageAlpha)?1:0); gl.uniform1i(P_PREP.u.u_invert,media&&S.invert?1:0);
+  gl.uniform1i(P_PREP.u.u_alphaMode,imageHeat()==="shape"?1:0); gl.uniform1i(P_PREP.u.u_invert,media&&S.invert?1:0);
   gl.uniform1f(P_PREP.u.u_lo,media?S.lo:0); gl.uniform1f(P_PREP.u.u_hi,media?Math.max(S.lo+.01,S.hi):1);
   drawTo(maskTex,W,H);
   if(S.src==="text"&&S.goo>0){ // くっつき：マスクを少しぼかしてからしきい値で戻す
@@ -1101,8 +1126,10 @@ function render(t, q){
   const fps=30; const frame=Math.floor(t*fps);
   gl.uniform1f(P.u.u_grain,S.grain); gl.uniform1f(P.u.u_gsize,S.gsize*(H/1080)); gl.uniform1f(P.u.u_gseed,S.gmove?(frame%997):0);
   gl.uniform1i(P.u.u_direct,mapOnly()?1:0);
-  gl.uniform2f(P.u.u_res,W,H); gl.uniform1i(P.u.u_mode,(S.showMap&&!recording)?1:0); gl.uniform1i(P.u.u_alpha,S.bg==="alpha"&&(!recording||recording.alpha)?1:0);
-  gl.uniform1i(P.u.u_bgon,S.bg==="color"?1:0); gl.uniform3fv(P.u.u_bgcol,new Float32Array(hex2rgb(S.bgColor).map(v=>v/255)));
+  gl.uniform1i(P.u.u_photo,imageHeat()==="luma"?1:0);
+  const bg=backgroundMode();
+  gl.uniform2f(P.u.u_res,W,H); gl.uniform1i(P.u.u_mode,(S.showMap&&!recording)?1:0); gl.uniform1i(P.u.u_alpha,bg==="alpha"&&(!recording||recording.alpha)?1:0);
+  gl.uniform1i(P.u.u_bgon,bg==="color"?1:0); gl.uniform3fv(P.u.u_bgcol,new Float32Array(hex2rgb(S.bgColor).map(v=>v/255)));
   gl.clearColor(0,0,0,0); gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.viewport(0,0,W,H); gl.clear(gl.COLOR_BUFFER_BIT);
   drawTo(null,W,H);
   syncKfUI(); // キーで動いた値をスライダーに反映
@@ -1284,6 +1311,8 @@ function savePreset(name){
 }
 function applyPreset(p){
   const d=normalizeState(p.state); let note="";
+  // 旧プリセットは、透過画像の形を熱源にしていた。
+  if(d.src==="image" && !("imageHeat" in p.state)) d.imageHeat="shape";
   if(d.src==="image"&&!userImage){ d.src=S.src==="image"?"text":S.src; note="（画像は別途読み込んでください）"; }
   if(d.src==="video"&&!userVideo){ d.src=S.src==="video"?"text":S.src; note="（動画は別途読み込んでください）"; }
   if(d.src==="video"&&userVideo&&isFinite(userVideo.duration)) d.len=Math.min(600,Math.max(1,userVideo.duration));
@@ -1326,11 +1355,11 @@ async function importPresets(file){
 function syncAllUI(){
   for(const id of Object.keys(fmt)){ const el=$(id); if(!el) continue; el.value=S[id]; const pv=el.parentElement.querySelector(".pv"); if(pv) pv.textContent=fmt[id](S[id]); }
   $("text").value=S.text; fillFonts(); buildLayoutUI(); $("pattern").value=S.pattern; $("size").value=S.size; $("seed").value=S.seed; $("bgColor").value=S.bgColor;
-  for(const [id,key] of [["srcSeg","src"],["easeSeg","ease"],["sModeSeg","sMode"],["sMethodSeg","sMethod"],["bgSeg","bg"],["qSeg","q"],["pdirSeg","pdir"]])
+  for(const [id,key] of [["srcSeg","src"],["easeSeg","ease"],["sModeSeg","sMode"],["sMethodSeg","sMethod"],["qSeg","q"],["pdirSeg","pdir"]])
     $(id).querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.v===String(S[key])));
   for(const id of ["invert","cover","partial","wrap","gmove","sKeep","showMap"]) $(id).checked=!!S[id];
   S.stops=clone(PALETTES[S.palette]||PALETTES[DEFAULTS.palette]); buildPresets(); buildRtypes(); buildPts();
-  view.classList.toggle("alpha",S.bg==="alpha"); syncBgUI(); syncWeightUI(); syncStretchUI(); $("rtypeRow").classList.toggle("hide",S.ease!=="fire");
+  syncWeightUI(); syncStretchUI(); $("rtypeRow").classList.toggle("hide",S.ease!=="fire");
   updateSrcUI(false); meta(); dirtySrc=true; dirtyLUT=true; lastSK=""; layoutCache.key=""; glyphCache.clear();
   buildKeys(); buildStretchPlan(); updateRampMark(); SEL.clear(); drawRuler(); drawKeys(); render(playhead); syncBar();
 }
@@ -1364,7 +1393,7 @@ function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("on"
 const fmt={weight:v=>v, stretch:v=>v+"%", track:v=>v, lead:v=>v+"%", skew:v=>v+"°", pdens:v=>v, pthick:v=>v+"%", pangle:v=>v+"°", fit:v=>v+"%", posy:v=>v, lo:v=>(+v).toFixed(2), hi:v=>(+v).toFixed(2), pth:v=>Math.round(v*100)+"%", pfe:v=>(+v).toFixed(3),
   minB:v=>(+v).toFixed(1), maxB:v=>(+v).toFixed(1), curve:v=>(+v).toFixed(2), aniso:v=>(+v).toFixed(2), szAdapt:v=>(+v).toFixed(2), mszAdapt:v=>(+v).toFixed(2), blend:v=>(+v).toFixed(2), spread:v=>v+"%",
   dur:v=>(+v).toFixed(1)+"s", len:v=>(Math.abs(v*10-Math.round(v*10))<1e-6?(+v).toFixed(1):(+v).toFixed(2))+"s", sAmount:v=>"×"+(+v).toFixed(2), goo:v=>Math.round(v*100), sSteps:v=>v, sTrans:v=>(+v).toFixed(2), keys:v=>v, gain:v=>(+v).toFixed(2), gamma:v=>(+v).toFixed(2), phase:v=>(+v).toFixed(2), grain:v=>(+v).toFixed(2), gsize:v=>(+v).toFixed(1)};
-const SRC_KEYS=new Set(["szAdapt","mszAdapt","layout","goo","cover","lo","hi","sMode","sMethod","sAmount","sSteps","sTrans","sKeep","sSeed","text","font","weight","stretch","track","lead","skew","pattern","pdens","pthick","pangle","invert","fit","posy","aniso","src"]);
+const SRC_KEYS=new Set(["imageHeat","szAdapt","mszAdapt","layout","goo","cover","lo","hi","sMode","sMethod","sAmount","sSteps","sTrans","sKeep","sSeed","text","font","weight","stretch","track","lead","skew","pattern","pdens","pthick","pangle","invert","fit","posy","aniso","src"]);
 const KEY_KEYS=new Set(["seed","spread","keys"]);
 function bindRange(id){
   const el=$(id), pv=el.parentElement.querySelector(".pv");
@@ -1388,6 +1417,7 @@ function bindSeg(id,key,after){
   set(); return set;
 }
 const setSrcSeg=bindSeg("srcSeg","src",()=>updateSrcUI(true));
+const setImageHeat=bindSeg("imageHeatSeg","imageHeat",()=>updateSrcUI(false));
 function setVfxSeg(){ $("vfxSeg").querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.v===(S[vfxKey()]==="heat"?"heat":"map"))); }
 $("vfxSeg").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; const k=vfxKey(); S[k]=b.dataset.v; dirtySrc=true; updateSrcUI(false); changed(k); });
 bindSeg("easeSeg","ease",()=>$("rtypeRow").classList.toggle("hide",S.ease!=="fire")); bindSeg("pdirSeg","pdir");
@@ -1415,10 +1445,24 @@ $("sDice").onclick=()=>{
   for(let n=0;n<30;n++){ S.sSeed=String(Math.floor(Math.random()*9000+1000)); buildStretchPlan(); if(JSON.stringify(PLAN.steps)!==before) break; }
   changed("sSeed"); toast("伸ばす文字："+planLabel());
 };
-const setBg=bindSeg("bgSeg","bg",()=>{ view.classList.toggle("alpha",S.bg==="alpha"); syncBgUI(); });
-function syncBgUI(){ $("bgColor").style.opacity=S.bg==="color"?1:.35; }
-$("bgColor").value=S.bgColor; syncBgUI();
-$("bgColor").addEventListener("input",()=>{ S.bgColor=$("bgColor").value; if(S.bg!=="color"){ S.bg="color"; setBg(); view.classList.remove("alpha"); syncBgUI(); } kfEdit("bgColor"); changed("bgColor"); });
+function syncBgUI(){
+  const bg=backgroundMode();
+  $("bgSeg").querySelectorAll("button").forEach(b=>{
+    b.classList.toggle("on",b.dataset.v===bg);
+    b.setAttribute("aria-pressed",String(b.dataset.v===bg));
+  });
+  view.classList.toggle("alpha",bg==="alpha");
+  $("bgColor").style.opacity=bg==="color"?1:.35;
+  $("bgHint").textContent=imageHeat()==="luma"
+    ? "「透過」は写真の透明度を保ちます。「黒」「色」は写真の背面に背景を敷きます。"
+    : "「透過」は熱の弱い部分が透明になります。「色」は配色の光を背景色の上に重ねます。";
+}
+$("bgSeg").addEventListener("click",e=>{
+  const b=e.target.closest("button"); if(!b) return;
+  const key=bgKey(); S[key]=b.dataset.v; syncBgUI(); changed(key);
+});
+$("bgColor").value=S.bgColor;
+$("bgColor").addEventListener("input",()=>{ S.bgColor=$("bgColor").value; S[bgKey()]="color"; syncBgUI(); kfEdit("bgColor"); changed("bgColor"); });
 bindSeg("qSeg","q");
 function updateSrcUI(fromUser){
   const media=S.src==="image"||S.src==="video";
@@ -1429,10 +1473,19 @@ function updateSrcUI(fromUser){
   $("fit").parentElement.style.opacity=media&&S.cover?.4:1;
   const vmap=mapOnly(); setVfxSeg();
   for(const id of ["secBlur","secMap","secGrain","animLoop"]) $(id).classList.toggle("hide",vmap); // グラデーションマップだけのときはタイムライン・キーフレームだけ使う
-  const what=S.src==="image"?"画像":"動画";
+  const heat=imageHeat(), what=S.src==="image"?"画像":"動画";
+  $("imageHeatBox").classList.toggle("hide",!heat);
+  setImageHeat(); syncBgUI();
+  $("imageHeatSeg").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v===S.imageHeat)));
+  $("imageHint").textContent=!userImage ? "「自動」では切り抜き写真は明るさ、透過の単色ロゴやSVGは形を熱源にします。"
+    : heat==="luma" ? "写真の明るさで色を変えます。背景「透過」で、暗い服も半透明の髪も元の透明度を保ちます。"
+    : heat==="shape" ? "形を熱源にします。写真の陰影を使うには「明るさ」を選んでください。"
+    : "画像の明るさを熱源にします。";
+  $("levelHint").textContent=heat==="luma" ? "黒・白レベルで色の範囲を調整しても、写真の透明度は変わりません。"
+    : "黒レベルを上げると、明るい部分だけが熱を持ちます。";
   $("vfxHint").textContent=!vmap
-    ? `${what}の明るさ（透過PNG・SVGは形）をソースにして、テキストと同じように場所ごとにブラーの強さを変え（03・04）、グレイン（07）も乗せます。「一部だけ」をオンにすると、熱い側だけ配色＋ブラー、反対側はくっきりした元の${what}になります。`
-    : `${what}の明るさをそのまま配色に置き換えます（ブラー・グレインなし）。`;
+    ? `場所ごとにブラーの強さを変え、グレインを重ねます。「一部だけ」で、しきい値の片側に元の${what}を残せます。`
+    : `${what}の${heat==="shape"?"形（アルファ）":"明るさ"}をそのまま配色に置き換えます（ブラー・グレインなし）。`;
   $("partialBox").classList.toggle("hide",!isMedia()); updateRampMark();
   if(fromUser&&S.src==="image"&&!userImage) $("fileImg").click();
   if(fromUser&&S.src==="video"&&!userVideo) $("fileVid").click();
@@ -1477,14 +1530,38 @@ $("cover").checked=S.cover; $("cover").addEventListener("change",()=>{ S.cover=$
 $("imgUp").onclick=()=>$("fileImg").click();
 $("fileImg").addEventListener("change",e=>{
   const file=e.target.files[0]; if(!file) return; const url=URL.createObjectURL(file); const img=new Image();
-  img.onload=()=>{ URL.revokeObjectURL(url); userImage=img; userImageAlpha=detectAlpha(img); S.cover=false; $("cover").checked=false; /* 画像（ロゴ・SVGなど）は大きさを変えられる表示で始める */ S.src="image"; setSrcSeg(); updateSrcUI(); changed("src"); toast("画像を読み込みました"); /* ML_KEYBOARD_BEGIN:asset-boundary */window.MLHeatmapHistory?.reset("画像を変更したため、ここから新しい履歴を開始します");/* ML_KEYBOARD_END:asset-boundary */ };
+  img.onload=()=>{
+    URL.revokeObjectURL(url); userImage=img;
+    detectedHeat=detectImageHeat(img,file);
+    S.cover=false; $("cover").checked=false;
+    S.src="image"; setSrcSeg(); updateSrcUI(); changed("src"); toast("画像を読み込みました");
+    /* ML_KEYBOARD_BEGIN:asset-boundary */window.MLHeatmapHistory?.reset("画像を変更したため、ここから新しい履歴を開始します");/* ML_KEYBOARD_END:asset-boundary */
+  };
   img.onerror=()=>{ URL.revokeObjectURL(url); toast("画像を読み込めませんでした"); }; img.src=url; e.target.value="";
 });
-let userImageAlpha=false;
-function detectAlpha(img){
-  try{ const t=document.createElement("canvas"); t.width=t.height=64; const x=t.getContext("2d"); x.drawImage(img,0,0,64,64);
-    const a=x.getImageData(0,0,64,64).data; for(let i=3;i<a.length;i+=4) if(a[i]<250) return true; }catch(e){}
-  return false;
+function detectImageHeat(img,file){
+  if(file.type==="image/jpeg") return null;
+  const svg=file.type==="image/svg+xml" || /\.svg$/i.test(file.name);
+  // 縮小すると小さな透過部分が消える。原寸を分割して調べ、透明度と明暗差が見つかり次第終了。
+  const W=img.naturalWidth,H=img.naturalHeight, tile=document.createElement("canvas");
+  tile.width=Math.min(W,1024); tile.height=Math.min(H,1024);
+  const c=tile.getContext("2d",{willReadFrequently:true});
+  let alpha=false, min=255, max=0;
+  for(let y=0;y<H;y+=tile.height) for(let x=0;x<W;x+=tile.width){
+    const w=Math.min(W-x,tile.width), h=Math.min(H-y,tile.height);
+    c.clearRect(0,0,w,h); c.drawImage(img,x,y,w,h,0,0,w,h);
+    const p=c.getImageData(0,0,w,h).data;
+    for(let i=0;i<p.length;i+=4){
+      if(p[i+3]<255) alpha=true;
+      // 半透明の縁で RGB の丸め誤差が出る単色ロゴも形で扱う。
+      if(p[i+3]>=32 && max-min<=8){
+        const l=.2126*p[i]+.7152*p[i+1]+.0722*p[i+2];
+        min=Math.min(min,l); max=Math.max(max,l);
+      }
+      if(alpha && (svg || max-min>8)) return svg?"shape":"luma";
+    }
+  }
+  return alpha?"shape":null;
 }
 // video
 $("vidUp").onclick=()=>$("fileVid").click();
@@ -1656,7 +1733,6 @@ buildPresets();
 $("wrap").checked=S.wrap; $("wrap").addEventListener("change",()=>{ S.wrap=$("wrap").checked; changed("wrap"); });
 $("gmove").checked=S.gmove; $("gmove").addEventListener("change",()=>{ S.gmove=$("gmove").checked; changed("gmove"); });
 $("size").value=S.size; $("size").addEventListener("change",()=>{ S.size=$("size").value; changed("size"); });
-view.classList.toggle("alpha",S.bg==="alpha");
 $("psSave").onclick=()=>savePreset($("psName").value||curPreset||"");
 $("psName").addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); $("psSave").click(); } });
 $("psExport").onclick=exportPresets;
@@ -1891,7 +1967,15 @@ document.fonts.ready.then(()=>{ fontsThen(); });
 fontsThen();
 requestAnimationFrame(t=>{ lastNow=t; loop(t); });
 // テスト・外部操作用
-window.HMB={get state(){return S}, seek:t=>seekTo(t), undo:()=>undo(), redo:()=>redo(), sel:()=>[...SEL].map(k=>S.kf.indexOf(k)), set:(k,v)=>{S[k]=v;changed(k);}, render:(t,q)=>{render(t,q);}, pause:()=>{playing=false}, keys:()=>KEYS, rebuild:()=>{dirtySrc=true;dirtyLUT=true;}};
+window.HMB={get state(){return S}, seek:t=>seekTo(t), undo:()=>undo(), redo:()=>redo(), sel:()=>[...SEL].map(k=>S.kf.indexOf(k)),
+  set:(k,v)=>{
+    if(k==="bg") k=bgKey();
+    S[k]=v;
+    if(k==="imageHeat") updateSrcUI(false);
+    if(k===bgKey()) syncBgUI();
+    changed(k);
+  },
+  render:(t,q)=>{render(t,q);}, pause:()=>{playing=false}, keys:()=>KEYS, rebuild:()=>{dirtySrc=true;dirtyLUT=true;}};
 /* ML_KEYBOARD_BEGIN:integration */
 window.addEventListener('DOMContentLoaded',()=>{
   if(!window.MLEditorHistory||document.body.dataset.graphicsStatus==='unavailable')return;

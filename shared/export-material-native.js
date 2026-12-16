@@ -29,11 +29,12 @@
       });
     }
     if($('#wbExport')&&$('#exportMount')){
+      const transparent=()=>safe(()=>typeof backgroundMode==='function'?backgroundMode()==='alpha':S.bg==='alpha',false);
       kit.register({id:'heatmap-blur',title:'Heatmap Blur',trigger:'#wbExport',
         formats:[
           {id:'png',label:'PNG',button:'#png',note:'現在のフレームを等倍で保存します。'},
           {id:'mov',label:'MOV · PNGロスレス',button:'#mov',note:'透過対応の編集用動画。音声なし。1.5GBを超えると停止します。'},
-          {id:'video',label:'MP4 / WebM · 自動',button:'#rec',available:()=>safe(()=>S.bg==='alpha',false)?{ok:false,reason:'この動画形式は透過非対応です。透過を黒または色に切り替えるか、MOVを選んでください。'}:safe(()=>S.src==='video'&&!MP4.ok,false)?{ok:false,reason:'読み込んだ動画の変換にはH.264エンコーダーが必要です。MOVを使用してください。'}:safe(()=>MP4.ok||!!pickMime(),false)?{ok:true}:{ok:false,reason:'このブラウザは対応動画エンコーダーを利用できません。'},note:'対応環境はMP4/H.264を1コマずつ生成。その他はMP4/WebM実時間録画（音声なし）。'}
+          {id:'video',label:'MP4 / WebM · 自動',button:'#rec',available:()=>transparent()?{ok:false,reason:'この動画形式は透過非対応です。透過を黒または色に切り替えるか、MOVを選んでください。'}:safe(()=>S.src==='video'&&!MP4.ok,false)?{ok:false,reason:'読み込んだ動画の変換にはH.264エンコーダーが必要です。MOVを使用してください。'}:safe(()=>MP4.ok||!!pickMime(),false)?{ok:true}:{ok:false,reason:'このブラウザは対応動画エンコーダーを利用できません。'},note:'対応環境はMP4/H.264を1コマずつ生成。その他はMP4/WebM実時間録画（音声なし）。'}
         ],
         fields:{size:(f,ui)=>ui.field('出力サイズ','#size','プレビューの軽量/等倍設定とは別です。'),alpha:(f,ui)=>[ui.take($('#bgSeg')?.parentElement),ui.note(f.id==='video'?'MP4 / WebMは透過非対応です。':'PNG・MOVは「透過」を選ぶと透明背景を保持します。')],fps:(f,ui)=>ui.readout('FPS',f.id==='png'?'不要 — 静止画':'30 fps 固定'),extra:(f,ui)=>f.id==='png'?null:ui.readout('長さ',safe(()=>S.len+' 秒','タイムラインで設定'),'動画ソースでは素材の長さが上限です。書き出し中の同じボタンで中止できます。')},
         busy:()=>safe(()=>!!recording,false),cancel:()=>safe(()=>finishRec(),null),status:['#toast'],
