@@ -271,7 +271,7 @@ void main(){
   echoColor: echoShader('vec3', 'rgb'),
   /* 4) 楕円の外を色面（単色 or Thermal Flow互換グラデーション）＋粒子＋枠 */
   final: `uniform sampler2D uIn, uSrc, uLut; uniform vec4 uCrop; uniform vec3 uCol; uniform vec4 uEl;
-uniform float uS0, uS1, uHl, uGrain, uFrame, uFlip, uOrig, uSeed, uColor, uOverlay;
+uniform float uS0, uS1, uHl, uGrain, uFrame, uFlip, uOrig, uSeed, uColor, uOverlay, uLutInset;
 uniform int uCMode, uGSrc, uOct; uniform float uSpread, uLinAng, uLinW, uLinPos, uGScale, uW1, uGGamma, uGCon, uGOff; uniform vec2 uSeedOff, uAniso;
 vec3 mod289(vec3 x){return x-floor(x*(1./289.))*289.;}
 vec4 mod289(vec4 x){return x-floor(x*(1./289.))*289.;}
@@ -313,7 +313,8 @@ float gradT(vec2 uv, float b){
     if(uW1 > .001) t += fbm(vec3((tuv - .5)*asp*uGScale*uAniso + uSeedOff, 0.))*uW1*.12;
   }
   t = pow(clamp(t, 0., 1.), uGGamma);
-  return clamp((t - .5)*uGCon + .5 + uGOff, 0., 1.);
+  t = clamp((t - .5)*uGCon + .5 + uGOff, 0., 1.);
+  return t*(1. - 2.*uLutInset) + uLutInset;
 }
 void main(){
   vec2 uv = uFlip > .5 ? vec2(vUv.x, 1.-vUv.y) : vUv;
@@ -400,14 +401,11 @@ const DEF = {
   photo:'mono', overlay:true,
   aspect:'2:3', zoom:1, ox:.5, oy:.5,
   cx:.24, cy:.47, blur:.45, flat:.68, focus:.45, echo:.45,
-  col:'#e2001a', cmode:'grad', gi:0, ex:.17, ey:.44, erx:.44, ery:.52, soft:.63, hl:.375,
+  col:'#e2001a', cmode:'grad', gi:0, ex:.17, ey:.44, erx:.44, ery:.52, soft:.63, hl:.375, vortexHl:0,
   con:1.7, lift:.38, grain:.5, frame:true,
   colorCon:1, colorLift:.5, colorGrain:0, colorFrame:false
 };
 let S = {...DEF};
-if(new URLSearchParams(location.search).get('photo') === 'color'){
-  S.photo = 'color'; S.overlay = false;
-}
 const colorKeys = {con:'colorCon', lift:'colorLift', grain:'colorGrain', frame:'colorFrame'};
 const finishKey = k => S.photo === 'color' ? colorKeys[k] : k;
 const ASPECTS = {'2:3':2/3, '4:5':.8, '1:1':1, '9:16':9/16};
@@ -435,13 +433,47 @@ function sampleStops(st, t){
   const ca = hexF(a.c), cb = hexF(b.c);
   return [0, 1, 2].map(i => ca[i] + (cb[i] - ca[i])*u);
 }
+/* U19 Vortex と同じ OKLab 空間の3次 B-Spline。制御点は LUT 作成時に一度だけ変換する。 */
+const VORTEX_SIZE = 512;
+function toOKLab(rgb){
+  const [r,g,b] = rgb.map(v => v <= .04045 ? v/12.92 : ((v+.055)/1.055)**2.4);
+  const l = Math.cbrt(.4122214708*r + .5363325363*g + .0514459929*b);
+  const m = Math.cbrt(.2119034982*r + .6806995451*g + .1073969566*b);
+  const s = Math.cbrt(.0883024619*r + .2817188376*g + .6299787005*b);
+  return [.2104542553*l + .793617785*m - .0040720468*s,
+          1.9779984951*l - 2.428592205*m + .4505937099*s,
+          .0259040371*l + .7827717662*m - .808675766*s];
+}
+function fromOKLab([L,a,b]){
+  const l = (L + .3963377774*a + .2158037573*b)**3;
+  const m = (L - .1055613458*a - .0638541728*b)**3;
+  const s = (L - .0894841775*a - 1.291485548*b)**3;
+  return [4.0767416621*l - 3.3077115913*m + .2309699292*s,
+          -1.2684380046*l + 2.6097574011*m - .3413193965*s,
+          -.0041960863*l - .7034186147*m + 1.707614701*s]
+    .map(v => Math.min(1, Math.max(0, v <= .0031308 ? 12.92*v : 1.055*v**(1/2.4) - .055)));
+}
+function splineSampler(st){
+  const lab = st.map(s => toOKLab(hexF(s.c)));
+  return t => {
+    if(t <= st[0].p) return hexF(st[0].c);
+    if(t >= st.at(-1).p) return hexF(st.at(-1).c);
+    let i = 0; while(i < st.length-2 && t > st[i+1].p) i++;
+    const u = (t - st[i].p)/Math.max(1e-6, st[i+1].p - st[i].p);
+    const a = lab[Math.max(0,i-1)], b = lab[i], c = lab[i+1], d = lab[Math.min(lab.length-1,i+2)];
+    return fromOKLab([0,1,2].map(k => ((1-u)**3*a[k] + (3*u**3-6*u*u+4)*b[k] +
+      (-3*u**3+3*u*u+3*u+1)*c[k] + u**3*d[k])/6));
+  };
+}
 function buildLut(g){
-  const st = [...g.stops].sort((a, b) => a.p - b.p), N = 1024, d = new Uint8Array(N*4);
+  const st = [...g.stops].sort((a, b) => a.p - b.p);
+  const spline = g.interpolation === 'oklab-bspline' ? splineSampler(st) : null;
+  const N = spline ? VORTEX_SIZE : 1024, d = new Uint8Array(N*4);
   for(let i=0;i<N;i++){
     let t = i/(N - 1);
     if(g.invert) t = 1 - t;
     if(g.shift) t = ((t + g.shift)%1 + 1)%1;
-    const c = sampleStops(st, t);
+    const c = spline ? spline(t) : sampleStops(st, t);
     for(let ch=0;ch<3;ch++) d[i*4+ch] = Math.round(Math.min(1, Math.max(0, c[ch]))*255);
     d[i*4+3] = 255;
   }
@@ -449,7 +481,10 @@ function buildLut(g){
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, N, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, d);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  $('#lutbar').style.background = `linear-gradient(90deg, ${st.map(s => `${s.c} ${(s.p*100).toFixed(1)}%`).join(', ')})`;
+  const colors = spline
+    ? Array.from({length:33}, (_, i) => `rgb(${spline(i/32).map(v => Math.round(v*255))})`)
+    : st.map(s => `${s.c} ${(s.p*100).toFixed(1)}%`);
+  $('#lutbar').style.background = `linear-gradient(90deg, ${colors.join(', ')})`;
 }
 /* Thermal Flow の設定（URLのハッシュ）からグラデーションを作る */
 function gradFromTF(d, name){
@@ -487,9 +522,21 @@ const TF_GOLD = {v:1, seed:3098806323, lut:{stops:[{p:0,c:'#010A13',h:0},{p:.3,c
 const TF_VALO_RED = {v:1, seed:2972357551, lut:{stops:[{p:0,c:'#0F1923',h:0},{p:.35,c:'#1F2A36',h:0},{p:.55,c:'#BD3944',h:0},{p:.75,c:'#FF4655',h:0},{p:1,c:'#ECE8E1',h:0}], bands:0, invert:false, shift:0},
   field:{mode:'ribbon', linShape:'ribbon', scale:0, octaves:1, warp1:70, aniso:70, gamma:50, contrast:50, offset:0}};
 const TF_VALO_PAPER = {...TF_VALO_RED, lut:{...TF_VALO_RED.lut, stops:[{p:0,c:'#ECE8E1',h:0},{p:.45,c:'#FF4655',h:0},{p:.8,c:'#7A1F29',h:0},{p:1,c:'#0F1923',h:0}]}};
+/* tools/u19-vortex.html の色とトーンのみを写真の明るさに割り当てる。 */
+const U19_VORTEX = {
+  name:'U19 Vortex', interpolation:'oklab-bspline',
+  stops:[[0,'#000000'],[.05,'#000000'],[.15,'#02070B'],[.28,'#071C2A'],[.38,'#0c3a57'],
+    [.48,'#2c86b4'],[.56,'#54B6DF'],[.65,'#F2EFC9'],[.74,'#E6A06D'],[.82,'#FF5A2A'],
+    [.90,'#FF9A45'],[.96,'#FFC266'],[1,'#FFC266']].map(([p,c]) => ({p,c})),
+  src:'lum', gamma:1, con:1.15, off:-.02,
+  ang:270, w:1, pos:0, scale:.74, oct:3, warp:0, aniso:[1,1], seedOff:[0,0]
+};
 let GRADS = [gradFromTF(TF_PRESET, 'Thermal Flow プリセット 1'), gradFromTF(TF_TEAL, 'ディープティール'), gradFromTF(TF_GOLD, 'ダークゴールド'),
   {name:'赤 → 黒', stops:[{p:0,c:'#ff2a1a',h:0},{p:.55,c:'#c4001a',h:0},{p:1,c:'#2a0006',h:0}], invert:false, shift:0, src:'lum', ang:0, w:1, pos:0, scale:.74, oct:3, warp:10, aniso:[1, 1], seedOff:[11.2, 3.1], gamma:1, con:1, off:0},
-  gradFromTF(TF_VALO_RED, 'VALO レッド'), gradFromTF(TF_VALO_PAPER, 'VALO ペーパー')];
+  gradFromTF(TF_VALO_RED, 'VALO レッド'), gradFromTF(TF_VALO_PAPER, 'VALO ペーパー'), U19_VORTEX];
+const params = new URLSearchParams(location.search);
+if(params.get('photo') === 'color'){ S.photo = 'color'; S.overlay = false; }
+if(params.get('gradient') === 'u19-vortex'){ S.gi = GRADS.indexOf(U19_VORTEX); S.overlay = true; }
 const hex3 = h => { const n = parseInt(h.slice(1), 16); return [(n>>16&255)/255, (n>>8&255)/255, (n&255)/255]; };
 
 function pass(prog, t, vals){
@@ -506,13 +553,16 @@ function run(set, out, opts = {}){
   pass(uColor ? P.echoColor : P.echo, set.A, {uRes:res, uIn:set.B.tex, uC:C, uE:S.echo, uK:1 + S.echo*.4, uF0:f0, uF1:f1});
   pass(P.final, out, {uRes:res, uIn:set.A.tex, uSrc:src, uCrop:crop, uCol:hex3(S.col), uEl:[S.ex, S.ey, S.erx, S.ery],
     ...gradU(), uLut:lutTex, uColor, uOverlay:S.overlay ? 1 : 0,
-    uS0:1 - S.soft*.6, uS1:1 + S.soft*.45, uHl:S.hl*.8,
+    uS0:1 - S.soft*.6, uS1:1 + S.soft*.45, uHl:S[highlightKey()]*.8,
     uGrain:S[finishKey('grain')]*.07, uFrame:S[finishKey('frame')] ? .0101 : 0, uSeed:7.,
     uFlip:out ? 0 : 1, uOrig:opts.orig ? 1 : 0});
 }
-let G = JSON.parse(JSON.stringify(GRADS[0]));
+let G = JSON.parse(JSON.stringify(GRADS[S.gi]));
+// U19 の黄を白く抜かず、ほかの色面で調整した抜けも維持する。
+const highlightKey = () => S.cmode === 'grad' && G.interpolation === 'oklab-bspline' ? 'vortexHl' : 'hl';
 function gradU(){
-  return {uCMode:S.cmode === 'grad' ? 1 : 0, uGSrc:{dir:0, lum:1, ring:2}[G.src] || 0, uSpread:G.spread || 1.6, uOct:G.oct, uLinAng:G.ang*Math.PI/180, uLinW:G.w, uLinPos:G.pos,
+  return {uLutInset:G.interpolation === 'oklab-bspline' ? .5/VORTEX_SIZE : 0,
+    uCMode:S.cmode === 'grad' ? 1 : 0, uGSrc:{dir:0, lum:1, ring:2}[G.src] || 0, uSpread:G.spread || 1.6, uOct:G.oct, uLinAng:G.ang*Math.PI/180, uLinW:G.w, uLinPos:G.pos,
     uGScale:G.scale, uW1:G.warp*.02, uGGamma:G.gamma, uGCon:G.con, uGOff:G.off, uSeedOff:G.seedOff, uAniso:G.aniso};
 }
 let cache = {}, before = false, sliding = false, dragging = false, raf = 0;
@@ -591,6 +641,7 @@ function sync(){
   $('#colorPanel').hidden = $('#ellipseHint').hidden = !S.overlay;
   // 表示単位とラベルは固定し、スライダーと数値入力の保存先を一緒に切り替える。
   document.querySelectorAll('#finish [data-k]').forEach(i => i.dataset.k = finishKey(i.id));
+  $('#hl').dataset.k = highlightKey();
   document.querySelectorAll('[data-k]').forEach(i => {
     const v = S[i.dataset.k];
     if(i.type === 'checkbox') i.checked = !!v; else i.value = v;
@@ -639,7 +690,7 @@ document.addEventListener('pointerup', () => { if(sliding){ sliding = false; sch
 $('#reset').addEventListener('click', () => { const {aspect, zoom, ox, oy} = S; S = {...DEF, aspect, zoom, ox, oy}; G = JSON.parse(JSON.stringify(GRADS[0])); buildLut(G); sync(); schedule(); toast('加工を初期値に戻しました（構図はそのまま）'); });
 /* ───── presets（このブラウザのlocalStorageに保存） ───── */
 const PKEY = 'smearworks.presets.v1';
-const LOOK_KEYS = ['photo','overlay','aspect','cx','cy','blur','flat','focus','echo','col','cmode','ex','ey','erx','ery','soft','hl','con','lift','grain','frame',...Object.values(colorKeys)];
+const LOOK_KEYS = ['photo','overlay','aspect','cx','cy','blur','flat','focus','echo','col','cmode','ex','ey','erx','ery','soft','hl','vortexHl','con','lift','grain','frame',...Object.values(colorKeys)];
 let presets = [], storeOK = true;
 try { presets = JSON.parse(localStorage.getItem(PKEY) || '[]'); if(!Array.isArray(presets)) presets = []; } catch { storeOK = false; presets = []; }
 function storePresets(){
