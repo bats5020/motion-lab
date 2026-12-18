@@ -319,3 +319,11 @@ maoの指摘「ルックを変えると、設定している色が変わるの�
 検証（2026-11-02、Chromium 1.62.1）: 既存の `tests/thermal-flow.look-settings.browser.cjs` 8項目合格。修正専用チェック7項目合格 — 全18ルック切り替えでカスタム配色の完全保持、配色保持のまま模様は実変化（3ルックのピクセル相違）、「配色」からの変更は従来どおり、取り消しで復元、新規適用はルック配色を使用、maoの実URL（u19-semi）復元→ルック切替で配色保持、JavaScriptエラー0件。`node --test` は401件中400合格（残1件 smearworks のSHA不一致は main 由来の既知）。エンジンSHA基準値（`tests/fixtures/material-ui-baseline.json`）を正規手順で更新。
 
 既知の別件: `tests/thermal-flow.look-settings.browser.cjs` のWebKit実行は、この変更前の main でも同じ取り消し検証（77行目）で失敗する。本変更とは独立の問題として未対応。
+
+## 2026-12-18 — U19 対戦用の青とオレンジ
+
+「02 配色」の先頭に [U19 VS 青](../tools/thermal-flow.html?size=hd&palette=u19-blue) と [U19 VS 橙](../tools/thermal-flow.html?size=hd&palette=u19-orange) を追加。左右を同じ構図にするには、動きを止めたまま片方をPNGで保存し、配色だけを切り替えてもう一度保存する。設定URLに保存済みのグラデーションがある場合は、そちらを優先する。
+
+[Smearworks の U19 Vortex](../tools/smearworks.html?photo=color&gradient=u19-vortex) の青・水色と赤橙・黄橙を分け、12か所の同じ位置に暗部とハイライトを配置した。初期のKVスワールでも両色の特徴が出るように前半に発色を持たせた。シードからの再生成には従来の23配色を使う。
+
+`tests/thermal-flow.u19-vs.browser.cjs` でプレビューと実PNGの画素、色の分離と平均相対輝度、取り消し・やり直し、作品とURLの復元、停止位置の維持を検証する。別途、1920×1080の実PNGで平均相対輝度（青／橙）はKVスワールが0.1108／0.1094、サーモフレームの3秒時点が0.1033／0.1035だった。

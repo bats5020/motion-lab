@@ -1,0 +1,112 @@
+// Serve the repository on localhost and run with THERMAL_URL and THERMAL_PLAYWRIGHT_MODULE.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { chromium } = require(process.env.THERMAL_PLAYWRIGHT_MODULE || 'playwright');
+const base = process.env.THERMAL_URL || 'http://127.0.0.1:8766/tools/thermal-flow.html';
+
+(async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    const open = async url => {
+      await page.goto(url);
+      await page.waitForFunction(() => document.querySelectorAll('[data-look][data-ready=true]').length === PRESETS.length,
+        null, { timeout: 90000 });
+    };
+    const quick = name => page.locator('#quickPalettes [data-palette="' + name + '"]');
+    const selected = async name => {
+      await page.waitForFunction(() => !_dirty && !_recording);
+      assert.equal(await page.locator('#paletteName').textContent(), name);
+      assert.equal(await quick(name).getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.locator('#paletteChoices [aria-pressed=true]').textContent(), name);
+    };
+    const composition = () => page.evaluate(() => {
+      const record = stateRecord();
+      delete record.lut.stops;
+      return { record, time: playback.time, playing: playback.playing, frame: _frameTime, phase: _animT };
+    });
+    // At 800 × 800 the native preview and saved PNG have the same resolution.
+    const pixels = base64 => page.evaluate(async data => {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 800;
+      const ctx = canvas.getContext('2d');
+      if (data) {
+        const img = new Image();
+        img.src = 'data:image/png;base64,' + data;
+        await img.decode();
+        ctx.drawImage(img, 0, 0);
+      } else ctx.drawImage(view, 0, 0);
+      const rgba = ctx.getImageData(0, 0, 800, 800).data;
+      const linear = Array.from({ length: 256 }, (_, i) => {
+        const v = i / 255;
+        return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+      });
+      let luminance = 0, blue = 0, orange = 0;
+      for (let i = 0; i < rgba.length; i += 4) {
+        const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
+        luminance += .2126 * linear[r] + .7152 * linear[g] + .0722 * linear[b];
+        if (b > g && g > r && b - r > 30) blue++;
+        if (r > g && g > b && r - b > 30) orange++;
+      }
+      const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', rgba)));
+      return { hash, luminance: luminance / (rgba.length / 4), blue, orange };
+    }, base64);
+    const exportTeam = async name => {
+      await selected(name);
+      const preview = await pixels();
+      const pending = page.waitForEvent('download');
+      await page.locator('#btnPng1').click();
+      const png = fs.readFileSync(await (await pending).path());
+      assert.equal(png.subarray(1, 4).toString(), 'PNG');
+      assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [800, 800]);
+      assert.deepEqual(await pixels(png.toString('base64')), preview);
+      return preview;
+    };
+
+    await open(base + '?size=square800&palette=u19-blue');
+    const before = await composition();
+    const blue = await exportTeam('U19 VS 青');
+    await quick('U19 VS 橙').click();
+    const orange = await exportTeam('U19 VS 橙');
+    assert.deepEqual(await composition(), before);
+    const minTeamPixels = 800 * 800 * .1;
+    assert.ok(blue.blue > minTeamPixels && !blue.orange && orange.orange > minTeamPixels && !orange.blue);
+    assert.ok(Math.abs(blue.luminance - orange.luminance) < .01);
+    console.log('PASS identical composition, separate hues, matching PNGs. Mean luminance', blue.luminance, orange.luminance);
+
+    const project = await page.evaluate(() => projectSnapshot());
+    const hash = await page.evaluate(() => encodeState());
+    await page.locator('#btnUndo').click();
+    await selected('U19 VS 青');
+    assert.deepEqual(await pixels(), blue);
+    await page.locator('#btnRedo').click();
+    await selected('U19 VS 橙');
+    assert.deepEqual(await pixels(), orange);
+    await quick('U19 VS 青').click();
+    await page.evaluate(data => loadProject(data), project);
+    await selected('U19 VS 橙');
+    assert.deepEqual(await pixels(), orange);
+
+    await open(base + '?size=square800&palette=u19-orange');
+    await selected('U19 VS 橙');
+    assert.deepEqual(await pixels(), orange);
+    await open(base + '?palette=u19-blue#' + hash);
+    await selected('U19 VS 橙');
+    assert.deepEqual(await pixels(), orange);
+    console.log('PASS undo/redo, project, both palette URLs and shared-state priority');
+
+    await page.locator('[data-look="サーモフレーム"]').click();
+    await page.locator('#framePlay').click();
+    await page.waitForFunction(() => playback.time > .1);
+    await page.locator('#framePlay').click();
+    const paused = await composition();
+    assert.ok(!paused.playing && paused.time > 0);
+    await quick('U19 VS 青').click();
+    await selected('U19 VS 青');
+    assert.deepEqual(await composition(), paused);
+    assert.deepEqual(errors, []);
+    console.log('PASS paused motion retains its playhead and animation settings');
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

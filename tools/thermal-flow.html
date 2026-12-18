@@ -395,7 +395,7 @@ function previewSize(){
 /* ============ LUT presets ============ */
 function S(p,c,h){return{p,c,h:h||0}}
 /* U19決定パレット(青×クリーム×ピーチ×オレンジ)の比較検証セット — 全て同一構成の色違い */
-const LUT_PRESETS=[
+const SEEDED_LUT_PRESETS=[
  {name:'サーモグロー',dot:'#ff0f1e',stops:[S(0,'#000000'),S(.3,'#1c0038'),S(.5,'#5a00a8'),S(.64,'#c81018'),S(.78,'#ff6a00'),S(.9,'#ffd23c'),S(1,'#fff8e8')]},
  {name:'コーナーフレア',dot:'#ff5a1a',stops:[S(0,'#030305'),S(.09,'#030305'),S(.21,'#26094d'),S(.34,'#7424d8'),S(.43,'#a88aff'),S(.52,'#bdf2ee'),S(.64,'#f5f0b4'),S(.76,'#ffe329'),S(.88,'#ff851c'),S(1,'#ff2908')]},
  {name:'ダークサーマル',dot:'#ff3a0a',stops:[S(0,'#080c0c'),S(.08,'#0c1110'),S(.15,'#ff2505'),S(.24,'#ff3107'),S(.285,'#ff7b23'),S(.325,'#efbd5f'),S(.40,'#306d64'),S(.52,'#0a292e'),S(1,'#04191f')]},
@@ -428,6 +428,17 @@ const LUT_PRESETS=[
  {name:'U19',dot:'#54B6DF',stops:[S(0,'#000000'),S(.06,'#04121c'),S(.14,'#0c3a57'),S(.23,'#2c86b4'),S(.32,'#54B6DF'),S(.42,'#a9d9de'),S(.52,'#F2EFC9'),S(.62,'#E6A06D'),S(.72,'#FF5A2A'),S(.86,'#FFA64A'),S(1,'#FFD873')]},
  {name:'U19 ミラー',dot:'#FFD873',stops:[S(0,'#000000'),S(.05,'#061722'),S(.12,'#1a6a92'),S(.19,'#54B6DF'),S(.29,'#F2EFC9'),S(.41,'#E6A06D'),S(.48,'#FF5A2A'),S(.53,'#FFD873'),S(.58,'#FF5A2A'),S(.66,'#E6A06D'),S(.79,'#F2EFC9'),S(.91,'#54B6DF'),S(1,'#89C9D3')]},
  {name:'U19 アイス',dot:'#89C9D3',stops:[S(0,'#000000'),S(.07,'#160a05'),S(.16,'#5a1a0c'),S(.26,'#FF5A2A'),S(.36,'#E6A06D'),S(.47,'#F2EFC9'),S(.58,'#89C9D3'),S(.7,'#54B6DF'),S(.84,'#a9dcef'),S(1,'#f4fbfd')]}
+];
+// シードからの再生成では従来の配色順と件数を保つ。VS の2色は同じ位置で明暗を揃え、
+// KVスワールの使用域（0〜約44%）でも Smearworks「U19 Vortex」の各チーム色が出るようにする。
+const LUT_PRESETS=[
+ ...SEEDED_LUT_PRESETS,
+ {name:'U19 VS 青',id:'u19-blue',dot:'#54B6DF',stops:[
+   S(0,'#000000'),S(.04,'#02070B'),S(.10,'#071C2A'),S(.16,'#0C3A57'),S(.25,'#2C86B4'),S(.30,'#389CCE'),
+   S(.37,'#54B6DF'),S(.48,'#ADE6FF'),S(.68,'#389CCE'),S(.82,'#64BEE5'),S(.94,'#8ED7F5'),S(1,'#ADE6FF')]},
+ {name:'U19 VS 橙',id:'u19-orange',dot:'#FF5A2A',stops:[
+   S(0,'#000000'),S(.04,'#0F0400'),S(.10,'#311004'),S(.16,'#63210B'),S(.25,'#DC4E20'),S(.30,'#FF5A2A'),
+   S(.37,'#FF8C3B'),S(.48,'#FFD97D'),S(.68,'#FF5A2A'),S(.82,'#FF9A45'),S(.94,'#FFC266'),S(1,'#FFD97D')]}
 ];
 /* ============ look presets — U19 KV制作セット(全て決定パレット) ============ */
 const PRESETS=[
@@ -1433,7 +1444,7 @@ function paletteButton(p,cls){
   b.append(ramp,label);b.addEventListener('click',()=>setPalette(p));return b;
 }
 function buildQuickUI(){
-  ['U19','U19 ミラー','U19 アイス','基準サーモ','ニュートラル','基準','ダークサーマル'].forEach(name=>{
+  ['U19 VS 青','U19 VS 橙','U19','U19 ミラー','U19 アイス','基準サーモ','ニュートラル','基準','ダークサーマル'].forEach(name=>{
     $('#quickPalettes').appendChild(paletteButton(LUT_PRESETS.find(p=>p.name===name),'palette-card'));
   });
   UI.quickDirection=mkSel('グラデの方向',[
@@ -1994,7 +2005,7 @@ function applyRandom(seed){
   f.gamma=42+r()*16;
   f.contrast=48+r()*24;
   f.offset=(r()*16-8)|0;
-  const lp=LUT_PRESETS[(r()*LUT_PRESETS.length)|0];
+  const lp=SEEDED_LUT_PRESETS[(r()*SEEDED_LUT_PRESETS.length)|0];
   state.lut.stops=lp.stops.map(s=>({...s}));
   state.lut.bands=r()<.15?(3+((r()*9)|0)):0;
   state.lut.invert=false;
@@ -3396,6 +3407,11 @@ if(qp){
   }
 }else if(location.hash.length<=2){
   applyPreset(PRESETS.find(p=>p.name==='KVスワール'));
+}
+const paletteId=params.get('palette');
+if(paletteId&&location.hash.length<=2){
+  const palette=LUT_PRESETS.find(p=>p.id===paletteId);
+  if(palette)state.lut.stops=clone(palette.stops);
 }
 if(location.hash.length>2&&decodeState(location.hash.slice(1)))toast('URLから設定を復元しました');
 if(!quick)rebaseQuick('カスタム');
