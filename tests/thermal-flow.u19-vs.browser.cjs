@@ -5,7 +5,7 @@ const { chromium } = require(process.env.THERMAL_PLAYWRIGHT_MODULE || 'playwrigh
 const base = process.env.THERMAL_URL || 'http://127.0.0.1:8766/tools/thermal-flow.html';
 
 (async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: true, channel: process.env.THERMAL_CHROME_CHANNEL });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     const errors = [];
@@ -44,18 +44,20 @@ const base = process.env.THERMAL_URL || 'http://127.0.0.1:8766/tools/thermal-flo
         return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
       });
       let luminance = 0, blue = 0, orange = 0, dark = 0, upperDark = 0, bright = 0;
+      const heights = Array(16).fill(0);
       const count = rgba.length / 4;
       for (let i = 0; i < rgba.length; i += 4) {
         const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
         const y = .2126 * linear[r] + .7152 * linear[g] + .0722 * linear[b];
         luminance += y;
+        if (y > .12) heights[Math.floor(((i / 4) % 800) / 50)]++;
         if (y < .01) { dark++; if (i < rgba.length / 2) upperDark++; }
         if (y > .4) bright++;
         if (b > g && g > r && b - r > 30) blue++;
         if (r > g && g > b && r - b > 30) orange++;
       }
       const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', rgba)));
-      return { hash, luminance: luminance / count, blue, orange,
+      return { hash, luminance: luminance / count, blue, orange, heights: heights.map(n => n / 40000),
         dark: dark / count, upperDark: upperDark * 2 / count, bright: bright / count };
     }, base64);
     const exportTeam = async name => {
@@ -120,6 +122,54 @@ const base = process.env.THERMAL_URL || 'http://127.0.0.1:8766/tools/thermal-flo
     assert.ok(Math.abs(teams[0].luminance - teams[1].luminance) < .01);
     console.log('PASS U19 Wave keeps a dark upper half and a bright band across palettes');
 
+    await page.locator('#btnShape').click();
+    await selected('U19 VS 橙');
+    const varied = await composition();
+    assert.notEqual(varied.record.seed, wave.record.seed);
+    varied.record.seed = wave.record.seed;
+    assert.deepEqual(varied, wave);
+    await page.locator('#btnUndo').click();
+    await selected('U19 VS 橙');
+    assert.deepEqual(await pixels(), teams[1]);
+    await page.locator('#advanced > summary').click();
+    await page.locator('#seed').fill('7');
+    await page.locator('#seed').press('Enter');
+    await selected('U19 VS 橙');
+    assert.equal((await composition()).record.seed, 7);
+    const alt = await pixels();
+    assert.ok(alt.dark > .48 && alt.upperDark > .8);
+    // A change in grain alone would not move the band by 10% of the canvas.
+    assert.ok(alt.heights.some((h, i) => Math.abs(h - teams[1].heights[i]) > .1));
+    const altUrl = base + '?size=square800&p=U19+Wave&seed=7&palette=u19-orange';
+    await open(altUrl);
+    await selected('U19 VS 橙');
+    assert.deepEqual(await pixels(), alt);
+    console.log('PASS seed entry, shape-only shuffle, undo and direct URL reproduce distinct waves');
+
+    await page.evaluate(() => { state.motion.on = true; seekTime(0); });
+    await selected('U19 VS 橙');
+    assert.deepEqual(await pixels(), alt);
+    await page.evaluate(() => seekTime(state.motion.loopSec));
+    await selected('U19 VS 橙');
+    assert.deepEqual(await pixels(), alt);
+    await page.evaluate(() => seekTime(2.5));
+    const pausedWave = await exportTeam('U19 VS 橙');
+    assert.notDeepEqual(pausedWave.hash, alt.hash);
+    const saved = await page.evaluate(() => ({ url: encodeState(), project: projectSnapshot() }));
+    await quick('U19 VS 青').click();
+    await selected('U19 VS 青');
+    const blueWave = await pixels();
+    assert.ok(blueWave.heights.every((h, i) => Math.abs(h - pausedWave.heights[i]) < .025));
+    await open(base + '?p=U19+Wave&seed=42#' + saved.url);
+    await selected('U19 VS 橙');
+    assert.deepEqual(await pixels(), pausedWave);
+    await page.locator('#btnShape').click();
+    await page.evaluate(data => { seekTime(1); loadProject(data); }, saved.project);
+    await selected('U19 VS 橙');
+    assert.deepEqual(await pixels(), pausedWave);
+    console.log('PASS seamless loop, paused PNG, palette alignment and paused URL/project restoration');
+
+    await open(base + '?size=square800&palette=u19-orange');
     await page.locator('[data-look="サーモフレーム"]').click();
     await page.locator('#framePlay').click();
     await page.waitForFunction(() => playback.time > .1);
