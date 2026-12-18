@@ -121,6 +121,7 @@ section>h2,.section-heading h2{font-size:12px;letter-spacing:.04em;color:var(--t
 .look-card[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 .look-card canvas{display:block;width:100%;height:55px;object-fit:cover;background:var(--panel2)}
 .look-card.look-full canvas{object-fit:fill}
+.look-card[data-look="U19 Wave"]{grid-column:1/-1}
 .look-card span{display:block;padding:6px 7px;font-size:10px;white-space:nowrap}
 .look-card:hover{border-color:var(--accent)}
 details>summary{cursor:pointer;color:var(--sub);font-size:11px;list-style:none;display:flex;align-items:center;gap:8px;padding:9px 0}
@@ -434,14 +435,17 @@ const SEEDED_LUT_PRESETS=[
 const LUT_PRESETS=[
  ...SEEDED_LUT_PRESETS,
  {name:'U19 VS 青',id:'u19-blue',dot:'#54B6DF',stops:[
-   S(0,'#000000'),S(.04,'#02070B'),S(.10,'#071C2A'),S(.16,'#0C3A57'),S(.25,'#2C86B4'),S(.30,'#389CCE'),
-   S(.37,'#54B6DF'),S(.48,'#ADE6FF'),S(.68,'#389CCE'),S(.82,'#64BEE5'),S(.94,'#8ED7F5'),S(1,'#ADE6FF')]},
+   S(0,'#000000'),S(.04,'#02070B'),S(.10,'#071C2A'),S(.16,'#0C3A57'),S(.235,'#2C86B4'),S(.285,'#1C9AE5'),
+   S(.33,'#54B6DF'),S(.38,'#36C6FF'),S(.46,'#83EEFF'),S(.68,'#1C9AE5'),S(.82,'#46BEF8'),S(.94,'#7DD9FF'),S(1,'#83EEFF')]},
  {name:'U19 VS 橙',id:'u19-orange',dot:'#FF5A2A',stops:[
-   S(0,'#000000'),S(.04,'#0F0400'),S(.10,'#311004'),S(.16,'#63210B'),S(.25,'#DC4E20'),S(.30,'#FF5A2A'),
-   S(.37,'#FF8C3B'),S(.48,'#FFD97D'),S(.68,'#FF5A2A'),S(.82,'#FF9A45'),S(.94,'#FFC266'),S(1,'#FFD97D')]}
+   S(0,'#000000'),S(.04,'#0F0400'),S(.10,'#311004'),S(.16,'#63210B'),S(.235,'#DC4E20'),S(.285,'#FF5A2A'),
+   S(.33,'#FF8C3B'),S(.38,'#FFA532'),S(.46,'#FFDB60'),S(.68,'#FF5A2A'),S(.82,'#FF9A45'),S(.94,'#FFC266'),S(1,'#FFDB60')]}
 ];
 /* ============ look presets — U19 KV制作セット(全て決定パレット) ============ */
 const PRESETS=[
+ {name:'U19 Wave',dot:'#54B6DF',lut:'U19',seed:20260816,
+  field:{mode:'linear',linShape:'wave',linAng:270,scale:10,octaves:1,warp1:18,warp2:0,time:0,gamma:50,contrast:50,offset:0},
+  grain:{mode:'tone',amount:10,size:1},finish:{bg:0},pins:[]},
  /* 同一ラボのU19サーモグローを、ロゴの輪郭からキャンバスの枠へ展開。 */
  {name:'サーモフレーム',dot:'#ff0f1e',lut:'サーモグロー',seed:20261221,
   field:{mode:'frame',linShape:'frame',frameReach:30,frameFlare:72,frameScale:3,frameWidth:.1,framePhase:25,frameAb:8,frameFlow:52,frameLayers:45,time:0,gamma:50,contrast:50,offset:0,warp1:0,warp2:0,curl:0,rise:0,norm:false},
@@ -885,11 +889,22 @@ float field(vec2 uv,vec2 asp){
     }else if(uLinShape==3){
       vec2 d=(uv-uLinC)*asp;t=fract((atan(d.y,d.x)-uLinAng)/6.2831853/uLinWidth+1.-uLinPosition);
     }else if(uLinShape==5){t=curveField(uv,asp);
+    }else if(uLinShape==6){
+      // U19 Wave: a shallow trough at the lower left, rising along the right edge.
+      vec2 q=rot2((uv-.5)*asp,uLinAng-radians(270.))/asp+.5;
+      float x=max(0.,q.x-.31);
+      float edge=.165+.126*(1.-smoothstep(-.14,.31,q.x))+1.05*(x-.15*(1.-exp(-x/.15)));
+      if(uW1>.001)edge+=fbm(vec3((uv-.5)*asp*uScale*uAniso+uSeedOff,uTime))*uW1*.12;
+      // Displace the band before the falloff, keeping the dark area quiet in motion.
+      float d=(edge-q.y-uLinPosition)/uLinWidth;
+      d=.82*d+.18*(sqrt(d*d+.0016)-.04);
+      float spill=.29*exp(-11.*abs(q.x)-4.*abs(1.-q.y));
+      t=mix(spill,1.,1./(1.+exp(clamp(15.*(.08-d),-16.,16.))));
     }else{
       vec2 dir=vec2(cos(uLinAng),sin(uLinAng));
       t=(dot((uv-.5)*asp,dir)-uLinPosition)/uLinWidth+.5;
     }
-    if(uW1>0.001){
+    if(uLinShape!=6&&uW1>0.001){
       vec3 P=vec3((uv-.5)*asp*uScale*uAniso+uSeedOff,uTime);
       t+=fbm(P)*uW1*.12;
     }
@@ -999,6 +1014,12 @@ void main(){
   T=clamp((T-uNormV.x)/max(uNormV.y-uNormV.x,1e-4),0.,1.);
   if(uBands>1.5)T=clamp(floor(T*uBands)/(uBands-1.),0.,1.);
   vec3 col=sampleLut(T);
+  if(uMode==3&&uLinShape==6){
+    // Diffuse the ramp across the band without blurring the grain or lifting black.
+    float w=.038*smoothstep(.01,.18,T);
+    col=(sampleLut(T-2.*w)+4.*sampleLut(T-w)+6.*col+4.*sampleLut(T+w)+sampleLut(T+2.*w))/16.;
+    col*=smoothstep(.012,.055,T);
+  }
   if(uMode==6){
     float filterWidth=0.;
     #ifdef GL_OES_standard_derivatives
@@ -1187,7 +1208,7 @@ function setUniforms(W,H,exScale){
   gl.uniform1f(U['uLinRadius'],clamp(Number.isFinite(f.linRadius)?f.linRadius:100,10,400)/100);
   gl.uniform1f(U['uLinWidth'],clamp(Number.isFinite(f.linWidth)?f.linWidth:100,10,400)/100);
   gl.uniform1f(U['uLinPosition'],clamp(Number.isFinite(f.linPosition)?f.linPosition:0,-100,100)/100);
-  gl.uniform1i(U['uLinShape'],{line:0,radial:1,diamond:2,angle:3,four:4,bezier:5}[f.linShape]||0);
+  gl.uniform1i(U['uLinShape'],{line:0,radial:1,diamond:2,angle:3,four:4,bezier:5,wave:6}[f.linShape]||0);
   gl.uniform1i(U['uLinInv'],f.linInv?1:0);
   gl.uniform2f(U['uLinC'],(f.linCx==null?50:f.linCx)/100,(f.linCy==null?50:f.linCy)/100);
   gl.uniform1f(U['uScale'],.5*Math.pow(2,f.scale/25));
@@ -1403,7 +1424,7 @@ function rebaseQuick(name){
     base:{field:clone(state.field),pins:clone(state.pins),grain:clone(state.grain),gradient:clone(state.studio.gradient)}};
 }
 function isPlainGradient(){
-  return state.field.mode==='linear'&&state.field.linShape==='line'&&!state.pins.length;
+  return state.field.mode==='linear'&&['line','wave'].includes(state.field.linShape)&&!state.pins.length;
 }
 function applyQuickShape(){
   if(!quick)return;
@@ -1538,6 +1559,7 @@ function refreshQuickUI(){
   if(isThermalFrame())$('#quickHint').textContent='枠から流れる炎。画面下で瞬間を選び、グラデ編集で円形や上下左右の強弱を調整できます。';
   if(radial)$('#quickHint').textContent='中心位置と配色を保って、放射の広がりを変えられます。';
   if(plain)$('#quickHint').textContent='方向・幅・位置を調整できます。うねりは詳細設定から。';
+  if(plain&&state.field.linShape==='wave')$('#quickHint').textContent='「グラデの位置」で黒い余白を調整。配色は U19 VS 青・橙でチーム別に、U19 で混色に。';
   const[w,h]=fullSize(),mx=maxRenderSize(),s=Math.min(1,mx/Math.max(w,h));
   $('#exportSize').textContent=isCircularFrame()?'円の外側は透過・PNGは余白をトリミング':hasExportMask()?'PNGはマスク外の余白をトリミング':Math.floor(w*s)+' × '+Math.floor(h*s)+' px';
   $('#exportSize').title='キャンバス '+Math.floor(w*s)+' × '+Math.floor(h*s)+' px';
@@ -1594,7 +1616,7 @@ function renderLookThumbnails(){
       _animT={z:0,x:0,h:0};_blobs=blobState();buildLut();
       const cv=card.querySelector('canvas');
       // Corner compositions need all four edges visible in the short thumbnail.
-      if(['corner','frame'].includes(p.field.mode)){cv.width=288;cv.height=Math.max(16,Math.round(288*(cv.clientHeight||55)/(cv.clientWidth||144)));}
+      if(card.classList.contains('look-full')){cv.width=288;cv.height=Math.max(16,Math.round(288*(cv.clientHeight||55)/(cv.clientWidth||144)));}
       renderGL(cv.width*2,cv.height*2,1);
       cv.getContext('2d').drawImage(view,0,0,cv.width,cv.height);
       card.dataset.ready='true';
@@ -1699,15 +1721,16 @@ function refreshStopCtl(){
 }
 /* ============ build panel ============ */
 function buildPresets(){
-  const primary=['サーモフレーム','四隅フレア','溶融リボン','KVスワール','グラデ','ラジアル'];
+  const primary=['サーモフレーム','四隅フレア','溶融リボン','KVスワール','グラデ','ラジアル','U19 Wave'];
   const order=[...primary.map(name=>PRESETS.find(p=>p.name===name)),...PRESETS.filter(p=>!primary.includes(p.name))];
   order.forEach((p,i)=>{
-    const ch=ce('button','look-card'+(['corner','frame'].includes(p.field.mode)?' look-full':''));ch.type='button';ch.dataset.look=p.name;
+    const full=['corner','frame'].includes(p.field.mode)||p.field.linShape==='wave';
+    const ch=ce('button','look-card'+(full?' look-full':''));ch.type='button';ch.dataset.look=p.name;
     ch.setAttribute('aria-pressed','false');ch.setAttribute('aria-label','ルック: '+p.name);
     const cv=document.createElement('canvas');cv.width=144;cv.height=180;cv.setAttribute('aria-hidden','true');
     ch.append(cv,ce('span',null,p.name));
     ch.addEventListener('click',()=>{pushUndo();applyPreset(p,{preserveSettings:true});toast('ルック: '+p.name+'（色と設定は保持）')});
-    $(i<6?'#presets':'#extraPresets').appendChild(ch);
+    $(i<primary.length?'#presets':'#extraPresets').appendChild(ch);
   });
   renderUserLuts();
 }
@@ -1849,11 +1872,11 @@ function buildField(){
   UI.flowZoom=mkRange('模様の拡大率 %',25,1600,5,f.flowZoom||100,v=>{f.flowZoom=v});
   oRibbon.append(UI.flowAngle.row,UI.flowZoom.row,ce('div','hint','低いオクターブで滑らかな膜を作ります。縦横比で帯の伸び方、ワープで溜まり方を調整。'));fm.append(oRibbon);
   const oLin=ce('div');oLin.dataset.for='linear';
-  UI.linShape=mkSeg([['line','直線'],['radial','放射'],['four','4色'],['diamond','菱形'],['angle','角度'],['bezier','曲線']],f.linShape||'line',v=>{f.linShape=v;buildLut();refreshAll()});
+  UI.linShape=mkSeg([['line','直線'],['wave','波'],['radial','放射'],['four','4色'],['diamond','菱形'],['angle','角度'],['bezier','曲線']],f.linShape||'line',v=>{f.linShape=v;buildLut();refreshAll()});
   const dirRow=ce('div','btnrow');
   [['↓ 下へ',270],['↑ 上へ',90],['→ 右へ',0],['← 左へ',180]].forEach(([lb,ang])=>{
     const b=ce('button','btn',lb);
-    b.addEventListener('click',()=>{pushUndo();f.linShape='line';f.linAng=ang;refreshAll()});
+    b.addEventListener('click',()=>{pushUndo();if(f.linShape!=='wave')f.linShape='line';f.linAng=ang;refreshAll()});
     dirRow.appendChild(b);
   });
   const invB=ce('button','btn wide','⇅ グラデ反転');
@@ -1945,8 +1968,8 @@ function refreshAll(){
   UI.linCx.set(f.linCx==null?50:f.linCx);UI.linCy.set(f.linCy==null?50:f.linCy);
   UI.linRadius.set(f.linRadius==null?100:f.linRadius);
   UI.linWidth.set(f.linWidth==null?100:f.linWidth);UI.linPosition.set(f.linPosition||0);
-  const centered=['radial','diamond','angle'].includes(f.linShape),linearWidth=['line','bezier','angle'].includes(f.linShape);
-  UI.linAng.row.style.display=['line','diamond','angle'].includes(f.linShape)?'':'none';
+  const centered=['radial','diamond','angle'].includes(f.linShape),linearWidth=['line','wave','bezier','angle'].includes(f.linShape);
+  UI.linAng.row.style.display=['line','wave','diamond','angle'].includes(f.linShape)?'':'none';
   UI.linCx.row.style.display=centered?'':'none';UI.linCy.row.style.display=centered?'':'none';
   UI.linRadius.row.style.display=['radial','diamond'].includes(f.linShape)?'':'none';
   UI.linWidth.row.style.display=linearWidth?'':'none';UI.linPosition.row.style.display=linearWidth?'':'none';
@@ -2786,7 +2809,12 @@ function buildStudio(){
   `;document.head.append(css);
   const grad=ce('details','studio-section');grad.id='gradientEditor';grad.append(ce('summary',null,'グラデーションを編集'));
   $('#motionFeature').before(grad);
-  const shape=mkSel('グラデーションの形',[['frame','サーモフレーム'],['corner','四隅フレア'],['ribbon','流体リボン'],['line','リニア'],['radial','ラジアル'],['four','4色'],['diamond','ダイヤモンド'],['angle','角度'],['bezier','ベジェ']],state.field.linShape,v=>{if(['frame','ribbon','corner'].includes(v)){const preset=PRESETS.find(p=>p.name===({frame:'サーモフレーム',corner:'四隅フレア',ribbon:'溶融リボン'})[v]);applyPresetField(preset.field,true);state.pins=[];}else{state.field.mode='linear';state.field.linShape=v;}buildLut();rebaseQuick('カスタム');refreshAll();redraw()});
+  const shape=mkSel('グラデーションの形',[['frame','サーモフレーム'],['corner','四隅フレア'],['ribbon','流体リボン'],['line','リニア'],['wave','U19 Wave'],['radial','ラジアル'],['four','4色'],['diamond','ダイヤモンド'],['angle','角度'],['bezier','ベジェ']],state.field.linShape,v=>{
+    const look={frame:'サーモフレーム',corner:'四隅フレア',ribbon:'溶融リボン',wave:'U19 Wave'}[v];
+    if(look){applyPresetField(PRESETS.find(p=>p.name===look).field,true);state.pins=[];}
+    else{state.field.mode='linear';state.field.linShape=v;}
+    buildLut();rebaseQuick('カスタム');refreshAll();redraw();
+  });
   grad.append(shape.row);studioControls.push({path:'field.linShape',ctl:shape});
   const sharpness=studioRange(grad,'境界のくっきり感','studio.gradient.sharpness',0,85);sharpness.row.id='gradientSharpness';
   const sharpHint=ce('p','hint','上げるほど、色が混ざる幅を狭めます。0で元の柔らかさに戻せます。');sharpHint.id='gradientSharpnessHint';grad.append(sharpHint);
@@ -2865,7 +2893,7 @@ function refreshStudio(){
       if(isCornerFlame()){ctl.row.hidden=true;continue;}
       if(path.startsWith('field.flow')||path==='field.aniso'){ctl.row.hidden=!isRibbon();continue;}
       if(isRibbon()){ctl.row.hidden=true;continue;}
-      const linear=['line','bezier','angle'].includes(shape);const show=path==='field.linAng'?['line','diamond','angle'].includes(shape):['field.linWidth','field.linPosition'].includes(path)?linear:path==='field.linRadius'?['radial','diamond'].includes(shape):['radial','diamond','angle'].includes(shape);ctl.row.hidden=!show;
+      const linear=['line','wave','bezier','angle'].includes(shape);const show=path==='field.linAng'?['line','wave','diamond','angle'].includes(shape):['field.linWidth','field.linPosition'].includes(path)?linear:path==='field.linRadius'?['radial','diamond'].includes(shape):['radial','diamond','angle'].includes(shape);ctl.row.hidden=!show;
     }
   }
   for(const {path,ctl} of studioControls){
@@ -2931,7 +2959,7 @@ function gradientHandles(){
   if(shape==='four')return g.anchors.map((p,i)=>({p,kind:'corner',i,label:String(i+1)}));
   if(shape==='bezier')return g.paths.flatMap((path,j)=>path.map((p,i)=>({p,kind:'bezier',j,i,label:i===0?'始':i===3?'終':'',control:i===1||i===2})));
   const a=radians(f.linAng),dir=[Math.cos(a),Math.sin(a)];
-  if(shape==='line'){
+  if(shape==='line'||shape==='wave'){
     const center=[.5+dir[0]*f.linPosition/100/asp,.5+dir[1]*f.linPosition/100],r=f.linWidth/200;
     return[{p:[center[0]-dir[0]*r/asp,center[1]-dir[1]*r],kind:'line',i:0,label:'始'},{p:center,kind:'lineCenter',label:'移動'},{p:[center[0]+dir[0]*r/asp,center[1]+dir[1]*r],kind:'line',i:1,label:'終'}];
   }

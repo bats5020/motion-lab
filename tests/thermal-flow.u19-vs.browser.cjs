@@ -43,15 +43,20 @@ const base = process.env.THERMAL_URL || 'http://127.0.0.1:8766/tools/thermal-flo
         const v = i / 255;
         return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
       });
-      let luminance = 0, blue = 0, orange = 0;
+      let luminance = 0, blue = 0, orange = 0, dark = 0, upperDark = 0, bright = 0;
+      const count = rgba.length / 4;
       for (let i = 0; i < rgba.length; i += 4) {
         const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
-        luminance += .2126 * linear[r] + .7152 * linear[g] + .0722 * linear[b];
+        const y = .2126 * linear[r] + .7152 * linear[g] + .0722 * linear[b];
+        luminance += y;
+        if (y < .01) { dark++; if (i < rgba.length / 2) upperDark++; }
+        if (y > .4) bright++;
         if (b > g && g > r && b - r > 30) blue++;
         if (r > g && g > b && r - b > 30) orange++;
       }
       const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', rgba)));
-      return { hash, luminance: luminance / (rgba.length / 4), blue, orange };
+      return { hash, luminance: luminance / count, blue, orange,
+        dark: dark / count, upperDark: upperDark * 2 / count, bright: bright / count };
     }, base64);
     const exportTeam = async name => {
       await selected(name);
@@ -96,6 +101,24 @@ const base = process.env.THERMAL_URL || 'http://127.0.0.1:8766/tools/thermal-flo
     await selected('U19 VS 橙');
     assert.deepEqual(await pixels(), orange);
     console.log('PASS undo/redo, project, both palette URLs and shared-state priority');
+
+    await open(base + '?size=square800&p=U19+Wave');
+    await selected('U19');
+    const wave = await composition();
+    assert.equal(wave.record.field.linShape, 'wave');
+    const mixed = await pixels();
+    assert.ok(mixed.blue && mixed.orange);
+    const teams = [];
+    for (const name of ['U19 VS 青', 'U19 VS 橙']) {
+      await quick(name).click();
+      teams.push(await exportTeam(name));
+      assert.deepEqual(await composition(), wave);
+    }
+    for (const frame of [mixed, ...teams]) {
+      assert.ok(frame.dark > .48 && frame.upperDark > .8 && frame.bright > .16);
+    }
+    assert.ok(Math.abs(teams[0].luminance - teams[1].luminance) < .01);
+    console.log('PASS U19 Wave keeps a dark upper half and a bright band across palettes');
 
     await page.locator('[data-look="サーモフレーム"]').click();
     await page.locator('#framePlay').click();
