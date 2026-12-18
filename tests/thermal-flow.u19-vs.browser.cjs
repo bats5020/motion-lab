@@ -126,6 +126,8 @@ const base = process.env.THERMAL_URL || 'http://127.0.0.1:8766/tools/thermal-flo
     await selected('U19 VS 橙');
     const varied = await composition();
     assert.notEqual(varied.record.seed, wave.record.seed);
+    assert.ok(varied.record.field.waveLayout > 0);
+    delete varied.record.field.waveLayout;
     varied.record.seed = wave.record.seed;
     assert.deepEqual(varied, wave);
     await page.locator('#btnUndo').click();
@@ -168,6 +170,64 @@ const base = process.env.THERMAL_URL || 'http://127.0.0.1:8766/tools/thermal-flo
     await selected('U19 VS 橙');
     assert.deepEqual(await pixels(), pausedWave);
     console.log('PASS seamless loop, paused PNG, palette alignment and paused URL/project restoration');
+
+    // The gallery borrows the actual preview renderer and must not commit any edits until selection.
+    const initial = await composition();
+    const history = () => page.evaluate(() => [UNDO.length, REDO.length]);
+    const initialHistory = await history();
+    const layouts = () => page.locator('#waveCards button').evaluateAll(cards => cards.map(b => b.dataset.layout));
+    await page.locator('#btnWaveGallery').click();
+    const first = await layouts();
+    await page.locator('#waveNext').click();
+    const second = await layouts();
+    assert.equal(first.length, 6);
+    assert.equal(new Set([...first, ...second]).size, 12);
+    await page.locator('#wavePrev').click();
+    assert.deepEqual(await layouts(), first);
+    await page.keyboard.press('Escape');
+    assert.deepEqual(await composition(), initial);
+    assert.deepEqual(await history(), initialHistory);
+    assert.deepEqual(await pixels(), pausedWave);
+    await page.locator('#btnWaveGallery').click();
+    const card = page.locator('#waveCards button').first();
+    const expected = await card.evaluate(b => b.querySelector('canvas').toDataURL().split(',')[1]);
+    await card.click();
+    const chosen = await exportTeam('U19 VS 橙');
+    assert.deepEqual(chosen, await pixels(expected));
+    assert.equal((await composition()).time, initial.time);
+    await page.locator('#btnUndo').click();
+    await selected('U19 VS 橙');
+    assert.deepEqual(await pixels(), pausedWave);
+    await page.locator('#btnRedo').click();
+    await selected('U19 VS 橙');
+    assert.deepEqual(await pixels(), chosen);
+    const chosenHash = await page.evaluate(() => encodeState());
+    await open(base + '?p=U19+Wave&layout=ring&gallery=1#' + chosenHash);
+    await selected('U19 VS 橙');
+    assert.equal(await page.locator('#waveGallery').isVisible(), false);
+    assert.deepEqual(await pixels(), chosen);
+    console.log('PASS two distinct pages, cancel, selection, PNG, history and saved layout');
+
+    await open(base + '?size=square800&p=melt&palette=u19-blue&seed=19');
+    await selected('U19 VS 青');
+    const ribbon = await pixels();
+    const setBlack = value => page.locator('input[type=range][aria-label="黒の面積"]').evaluate((el,v) => {
+      el.value = v;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    }, value);
+    await setBlack(80);
+    const darker = await exportTeam('U19 VS 青');
+    assert.ok(darker.dark > ribbon.dark + .1);
+    const ribbonHash = await page.evaluate(() => encodeState());
+    await setBlack(0);
+    await selected('U19 VS 青');
+    assert.deepEqual(await pixels(), ribbon);
+    await open(base + '?p=U19+Wave&seed=7&black=20#' + ribbonHash);
+    await selected('U19 VS 青');
+    assert.equal((await composition()).record.field.mode, 'ribbon');
+    assert.deepEqual(await pixels(), darker);
+    console.log('PASS ribbon black area, zero reset and custom hash precedence');
 
     await open(base + '?size=square800&palette=u19-orange');
     await page.locator('[data-look="サーモフレーム"]').click();
