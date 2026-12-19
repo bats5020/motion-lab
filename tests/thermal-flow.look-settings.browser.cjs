@@ -56,9 +56,10 @@ const checks=[],errors=[];
      const before=productionSettings(),assets=[overlayImage,slitImage,_maskImg];
      return{before,looks:PRESETS.map(p=>{chooseLook(p.name);return{name:p.name,settings:productionSettings(),assetsRetained:assets.every((im,i)=>im===[overlayImage,slitImage,_maskImg][i]),checked:UI.motOn.row.querySelector('input').checked,mode:state.field.mode,expected:p.field.mode}})};
     },mode);
-    assert.equal(result.looks.length,18);
+    assert.equal(result.looks.length,19);
+    assert.ok(result.looks.some(look=>look.name==='U19 Wave'));
     for(const look of result.looks){assert.deepEqual(look.settings,result.before,mode+' / '+look.name);assert.equal(look.assetsRetained,true);assert.equal(look.checked,mode!=='off');assert.equal(look.mode,look.expected);}
-    note('all 18 looks retain '+mode+' state, playhead, effects, keyframes, assets and output settings');
+    note('all 19 looks retain '+mode+' state, playhead, effects, keyframes, assets and output settings');
    }
    const shapes=await page.evaluate(()=>{
     state.motion.on=true;state.motion.paused=true;playback.playing=false;playback.time=2.5;setAnimPhase(timelineTime());refreshAll();

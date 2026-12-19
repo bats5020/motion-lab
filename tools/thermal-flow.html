@@ -121,8 +121,30 @@ section>h2,.section-heading h2{font-size:12px;letter-spacing:.04em;color:var(--t
 .look-card[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 .look-card canvas{display:block;width:100%;height:55px;object-fit:cover;background:var(--panel2)}
 .look-card.look-full canvas{object-fit:fill}
+.look-card[data-look="U19 Wave"]{grid-column:1/-1}
 .look-card span{display:block;padding:6px 7px;font-size:10px;white-space:nowrap}
 .look-card:hover{border-color:var(--accent)}
+#btnWaveGallery{display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:7px;gap:6px}
+#btnWaveGallery span{font-size:10px;color:var(--sub)}
+#waveGallery{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;width:min(1040px,96vw);max-width:none;max-height:94dvh;padding:clamp(12px,2vw,22px)}
+#waveGallery::backdrop{background:rgba(0,0,0,.74)}
+#waveGallery[open]{display:flex;flex-direction:column;gap:14px}
+.wave-bar{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#waveTitle{font-size:15px;margin:0}
+#waveGallery p{font-size:11px;margin:3px 0 0;color:var(--sub)}
+#waveCards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:max-content;gap:12px;overflow:auto;min-height:0;padding:2px}
+#waveCards button{display:block;padding:0;overflow:hidden;background:var(--panel2);border:1px solid var(--line);border-radius:5px;color:var(--text);font:inherit;text-align:left;cursor:pointer;min-width:0}
+#waveCards button:hover,#waveCards button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#waveCards canvas{display:block;width:100%;max-height:clamp(90px,calc(45dvh - 114px),210px);object-fit:contain}
+#waveCards span{display:block;padding:7px 9px;font-size:11px}
+#waveNext{background:var(--accent);color:#101013;font-weight:600}
+#wavePage{font-size:11px;color:var(--sub)}
+@media(max-width:720px){
+  #waveCards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  #waveCards canvas{max-height:clamp(72px,calc(29dvh - 86px),155px)}
+  #waveGallery .btn{flex:none;padding:8px}
+  #waveGallery[open]{gap:10px}
+}
 details>summary{cursor:pointer;color:var(--sub);font-size:11px;list-style:none;display:flex;align-items:center;gap:8px;padding:9px 0}
 details>summary::-webkit-details-marker{display:none}
 details>summary:before{content:'+';color:var(--accent);font-size:14px;width:10px}
@@ -262,6 +284,7 @@ details>summary:hover{color:var(--text)}
     <section>
       <div class="section-heading"><h2>01　ルック</h2><small id="lookName"></small></div>
       <div class="look-grid" id="presets"></div>
+      <button type="button" id="btnWaveGallery" class="btn" hidden aria-haspopup="dialog" data-ml-history-ignore>構図を見比べる<span id="waveCurrent"></span></button>
       <details id="moreLooks"><summary>すべてのルック</summary><div class="look-grid" id="extraPresets"></div></details>
     </section>
     <section>
@@ -287,7 +310,7 @@ details>summary:hover{color:var(--text)}
     <section><h2>生成の設定</h2>
       <div class="seedrow"><label for="seed">シード</label><input id="seed" type="number" step="1" min="0"></div>
       <button id="dice" style="margin-top:10px">全体をランダムに変更</button>
-      <div class="hint">シード変更・全体ランダムは、形・配色・質感をまとめて変更します。</div>
+      <div class="hint" id="seedHint">シード変更・全体ランダムは、形・配色・質感をまとめて変更します。</div>
     </section>
     <section id="fieldAdvanced"><h2>形の詳細</h2>
       <div class="seg" id="modeSeg"></div>
@@ -325,6 +348,18 @@ details>summary:hover{color:var(--text)}
     </footer>
   </aside>
 </div>
+<dialog id="waveGallery" aria-labelledby="waveTitle" data-ml-history-ignore>
+  <div class="wave-bar">
+    <div><h2 id="waveTitle">U19 Wave　構図を選ぶ</h2><p>好きな波を選んで編集できます。配色はそのままです。</p></div>
+    <button type="button" class="btn" id="waveClose">閉じる</button>
+  </div>
+  <div id="waveCards"></div>
+  <div class="wave-bar">
+    <button type="button" class="btn" id="wavePrev">前の6案</button>
+    <span id="wavePage" role="status"></span>
+    <button type="button" class="btn" id="waveNext">次の6案 →</button>
+  </div>
+</dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <script>
 'use strict';
@@ -395,7 +430,7 @@ function previewSize(){
 /* ============ LUT presets ============ */
 function S(p,c,h){return{p,c,h:h||0}}
 /* U19決定パレット(青×クリーム×ピーチ×オレンジ)の比較検証セット — 全て同一構成の色違い */
-const LUT_PRESETS=[
+const SEEDED_LUT_PRESETS=[
  {name:'サーモグロー',dot:'#ff0f1e',stops:[S(0,'#000000'),S(.3,'#1c0038'),S(.5,'#5a00a8'),S(.64,'#c81018'),S(.78,'#ff6a00'),S(.9,'#ffd23c'),S(1,'#fff8e8')]},
  {name:'コーナーフレア',dot:'#ff5a1a',stops:[S(0,'#030305'),S(.09,'#030305'),S(.21,'#26094d'),S(.34,'#7424d8'),S(.43,'#a88aff'),S(.52,'#bdf2ee'),S(.64,'#f5f0b4'),S(.76,'#ffe329'),S(.88,'#ff851c'),S(1,'#ff2908')]},
  {name:'ダークサーマル',dot:'#ff3a0a',stops:[S(0,'#080c0c'),S(.08,'#0c1110'),S(.15,'#ff2505'),S(.24,'#ff3107'),S(.285,'#ff7b23'),S(.325,'#efbd5f'),S(.40,'#306d64'),S(.52,'#0a292e'),S(1,'#04191f')]},
@@ -429,8 +464,22 @@ const LUT_PRESETS=[
  {name:'U19 ミラー',dot:'#FFD873',stops:[S(0,'#000000'),S(.05,'#061722'),S(.12,'#1a6a92'),S(.19,'#54B6DF'),S(.29,'#F2EFC9'),S(.41,'#E6A06D'),S(.48,'#FF5A2A'),S(.53,'#FFD873'),S(.58,'#FF5A2A'),S(.66,'#E6A06D'),S(.79,'#F2EFC9'),S(.91,'#54B6DF'),S(1,'#89C9D3')]},
  {name:'U19 アイス',dot:'#89C9D3',stops:[S(0,'#000000'),S(.07,'#160a05'),S(.16,'#5a1a0c'),S(.26,'#FF5A2A'),S(.36,'#E6A06D'),S(.47,'#F2EFC9'),S(.58,'#89C9D3'),S(.7,'#54B6DF'),S(.84,'#a9dcef'),S(1,'#f4fbfd')]}
 ];
+// シードからの再生成では従来の配色順と件数を保つ。VS の2色は同じ位置で明暗を揃え、
+// KVスワールの使用域（0〜約44%）でも Smearworks「U19 Vortex」の各チーム色が出るようにする。
+const LUT_PRESETS=[
+ ...SEEDED_LUT_PRESETS,
+ {name:'U19 VS 青',id:'u19-blue',dot:'#54B6DF',stops:[
+   S(0,'#000000'),S(.04,'#02070B'),S(.10,'#071C2A'),S(.16,'#0C3A57'),S(.235,'#2C86B4'),S(.285,'#1C9AE5'),
+   S(.33,'#54B6DF'),S(.38,'#36C6FF'),S(.46,'#83EEFF'),S(.68,'#1C9AE5'),S(.82,'#46BEF8'),S(.94,'#7DD9FF'),S(1,'#83EEFF')]},
+ {name:'U19 VS 橙',id:'u19-orange',dot:'#FF5A2A',stops:[
+   S(0,'#000000'),S(.04,'#0F0400'),S(.10,'#311004'),S(.16,'#63210B'),S(.235,'#DC4E20'),S(.285,'#FF5A2A'),
+   S(.33,'#FF8C3B'),S(.38,'#FFA532'),S(.46,'#FFDB60'),S(.68,'#FF5A2A'),S(.82,'#FF9A45'),S(.94,'#FFC266'),S(1,'#FFDB60')]}
+];
 /* ============ look presets — U19 KV制作セット(全て決定パレット) ============ */
 const PRESETS=[
+ {name:'U19 Wave',dot:'#54B6DF',lut:'U19',seed:20260816,
+  field:{mode:'linear',linShape:'wave',linAng:270,scale:10,octaves:1,warp1:18,warp2:70,time:0,gamma:50,contrast:50,offset:0},
+  grain:{mode:'tone',amount:10,size:1},finish:{bg:0},pins:[]},
  /* 同一ラボのU19サーモグローを、ロゴの輪郭からキャンバスの枠へ展開。 */
  {name:'サーモフレーム',dot:'#ff0f1e',lut:'サーモグロー',seed:20261221,
   field:{mode:'frame',linShape:'frame',frameReach:30,frameFlare:72,frameScale:3,frameWidth:.1,framePhase:25,frameAb:8,frameFlow:52,frameLayers:45,time:0,gamma:50,contrast:50,offset:0,warp1:0,warp2:0,curl:0,rise:0,norm:false},
@@ -533,6 +582,10 @@ uniform int uOct;
 uniform float uW1,uW2,uTime,uCurl,uRise,uLinAng,uLinRadius,uLinWidth,uLinPosition;
 uniform int uLinShape,uLinInv;
 uniform vec2 uLinC;
+uniform vec4 uWave; // trough offset, spatial frequency, two independent phases
+uniform int uWaveLayout;
+uniform vec4 uWavePlan;
+uniform float uBlack;
 uniform int uNType;
 uniform float uNChar,uKal,uKalRot;
 uniform vec2 uAniso,uSeedOff;
@@ -823,6 +876,76 @@ float circularFrame(vec2 uv,vec2 asp){
   float margin=(1.-smoothstep(span*.62,span*1.12,d))*smoothstep(radius*.12,radius*.35,r);
   return pow(1.-clamp(front,0.,1.),1.25)*margin*profile.y;
 }
+// Signed distances to the light. Each layout has its own silhouette and falloff.
+float waveLight(vec2 q,vec2 asp){
+  vec4 s=uWavePlan;
+  float a=clamp(uW2,0.,2.)*.7;
+  vec2 p=q-.5;
+  vec2 bend=vec2(sin(5.*p.y+uWave.z),cos(6.*p.x+uWave.w));
+  p+=a*(.038*bend+.015*sin(p.yx*uWave.y*1.55+uWave.wz));
+  if(uW1>.001)p+=uW1*.08*fbm(vec3((q-.5)*asp*uScale*uAniso+uSeedOff,uTime))*vec2(1.,-.8);
+  float x=p.x,y=p.y,d,soft=.044;
+  if(uWaveLayout==1){
+    // Two diverging diagonal beams with different reaches.
+    float line=y-(.85+.26*s.x)*x-.12*s.y;
+    d=max(.112+.14*x-abs(line),.023+.048*x-abs(line+.34+.07*s.z+.11*x));
+    soft=.037;
+  }else if(uWaveLayout==2){
+    // Two tapered tongues reach in from opposite corners, leaving a dark zigzag.
+    float bank=y+(.20+.16*s.y)*x-.05*s.z;
+    float tip=x-.095*s.x;
+    d=max(.054-.32*tip-abs(bank-.19),.056+.28*tip-abs(bank+.19));
+    soft=.036;
+  }else if(uWaveLayout==3){
+    vec2 v=vec2(x-.11*s.x,(y+.40+.07*s.y)*.72);
+    d=.071+.048*x-abs(length(v)-.43-.04*s.z);
+    soft=.036;
+  }else if(uWaveLayout==4){
+    // The lower arm forks into two unequal branches.
+    float h=y-.13*s.y;
+    float stem=x+.13*s.x+.22*h;
+    float split=.5*(h+length(vec2(h,.07)));
+    d=.078+.032*y-abs(length(vec2(stem,.022))-split*(.83+.22*s.z));
+    soft=.039;
+  }else if(uWaveLayout==5){
+    float left=-x-.41+.15*sin(y*5.+s.x);
+    float right=x-.37-.13*cos(y*4.+s.y*2.);
+    d=max(left,right);
+    soft=.064;
+  }else if(uWaveLayout==6){
+    // An offset inner curve tapers the crescent at both ends.
+    vec2 v=vec2(x-.15*s.x,(y-.13*s.y)*.8);
+    d=min(.46-length(v),length(v-vec2(.22,.12*s.z))-.415);
+    soft=.036;
+  }else if(uWaveLayout==7){
+    float ridge=.105*sin(6.*x+1.5*s.x);
+    d=max(y-.34+ridge+.10*x,-y-.44-ridge-.22*x);
+    soft=.064;
+  }else if(uWaveLayout==8){
+    float axis=.24*sin(y*(5.8+s.x)+1.9*s.y)+.10*s.z;
+    d=.109+.058*cos(6.*y+s.w)-abs(x-axis);
+    soft=.054;
+  }else if(uWaveLayout==9){
+    vec2 v=vec2(x+.105*s.x,(y-.09*s.y+.34*s.z*x)*.82);
+    d=.051+.025*cos(uWave.w+6.*x)-abs(length(v)-.257);
+    soft=.033;
+  }else if(uWaveLayout==10){
+    float axis=y-.13*s.x+.37*x;
+    float spread=.18+.24*x+.04*s.y;
+    d=max(.055-abs(axis),max(.03-abs(axis+spread),.04-abs(axis-spread*1.36)));
+    soft=.026;
+  }else{
+    // Three isolated pools with independently offset centers.
+    float l=.208-length(vec2(x+.46,y-.27-.14*s.x)*vec2(.88,1.));
+    float r=.167-length(vec2(x-.40,y-.245+.13*s.y)*vec2(1.2,.78));
+    float b=.155-length(vec2(x+.16*s.z,y+.47)*vec2(.63,1.));
+    d=max(l,max(r,b));
+    soft=.041;
+  }
+  float w=soft*(1.+.16*a*bend.x);
+  d+=.075*(uLinWidth-1.)-uLinPosition*.65;
+  return 1./(1.+exp(clamp(.47-d/(w*sqrt(uLinWidth)),-16.,16.)));
+}
 float field(vec2 uv,vec2 asp){
   if(uMode==6){
     if(uFrameBoundary.x>.5)return circularFrame(uv,asp);
@@ -874,11 +997,31 @@ float field(vec2 uv,vec2 asp){
     }else if(uLinShape==3){
       vec2 d=(uv-uLinC)*asp;t=fract((atan(d.y,d.x)-uLinAng)/6.2831853/uLinWidth+1.-uLinPosition);
     }else if(uLinShape==5){t=curveField(uv,asp);
+    }else if(uLinShape==6&&uWaveLayout>0){
+      t=waveLight(rot2((uv-.5)*asp,uLinAng-radians(270.))/asp+.5,asp);
+    }else if(uLinShape==6){
+      // U19 Wave: a shallow trough at the lower left, rising along the right edge.
+      vec2 q=rot2((uv-.5)*asp,uLinAng-radians(270.))/asp+.5;
+      // Warp 2 controls the broad swells. Zero retains the original saved wave.
+      float amount=clamp(uW2,0.,2.)*.7;
+      float trough=.31+amount*uWave.x;
+      float x=max(0.,q.x-trough);
+      float edge=.165+.126*(1.-smoothstep(-.14,trough,q.x))+1.05*(x-.15*(1.-exp(-x/.15)));
+      float a=q.x*uWave.y+uWave.z;
+      float b=q.x*(30.-uWave.y)+uWave.w;
+      edge+=amount*(.076*sin(a)+.04*sin(b)+.40*uWave.x-.018);
+      float width=1.+amount*(.20*cos(a-.6)+.10*cos(b+.9));
+      if(uW1>.001)edge+=fbm(vec3((uv-.5)*asp*uScale*uAniso+uSeedOff,uTime))*uW1*(.12-.04*amount);
+      // Displace the band before the falloff, keeping the dark area quiet in motion.
+      float d=(edge-q.y-uLinPosition)/(uLinWidth*width);
+      d=.82*d+.18*(sqrt(d*d+.0016)-.04);
+      float spill=.29*exp(-11.*abs(q.x)-4.*abs(1.-q.y));
+      t=mix(spill,1.,1./(1.+exp(clamp(15.*(.08-d),-16.,16.))));
     }else{
       vec2 dir=vec2(cos(uLinAng),sin(uLinAng));
       t=(dot((uv-.5)*asp,dir)-uLinPosition)/uLinWidth+.5;
     }
-    if(uW1>0.001){
+    if(uLinShape!=6&&uW1>0.001){
       vec3 P=vec3((uv-.5)*asp*uScale*uAniso+uSeedOff,uTime);
       t+=fbm(P)*uW1*.12;
     }
@@ -988,6 +1131,12 @@ void main(){
   T=clamp((T-uNormV.x)/max(uNormV.y-uNormV.x,1e-4),0.,1.);
   if(uBands>1.5)T=clamp(floor(T*uBands)/(uBands-1.),0.,1.);
   vec3 col=sampleLut(T);
+  if(uMode==3&&uLinShape==6){
+    // Diffuse the ramp across the band without blurring the grain or lifting black.
+    float w=.038*smoothstep(.01,.18,T);
+    col=(sampleLut(T-2.*w)+4.*sampleLut(T-w)+6.*col+4.*sampleLut(T+w)+sampleLut(T+2.*w))/16.;
+    col*=smoothstep(.012,.055,T);
+  }
   if(uMode==6){
     float filterWidth=0.;
     #ifdef GL_OES_standard_derivatives
@@ -1031,6 +1180,12 @@ void main(){
     col=mix(col,mix(bg,col,smoothstep(.04,.3,T)),uBgAmt);
   }
   float luma=dot(col,vec3(.299,.587,.114));
+  if(uBlack>0.){
+    // Fade the dimmer parts of each ribbon without moving its bright cores.
+    float edge=.81*uBlack*(2.-uBlack);
+    col*=smoothstep(edge-.32,edge,luma);
+    luma=dot(col,vec3(.299,.587,.114));
+  }
   vec2 cell=floor(gl_FragCoord.xy/max(uGrainPx,1.));
   if(uGrainMode==1){
     float g=hash2(cell+uSeedOff*17.3);
@@ -1078,7 +1233,7 @@ gl.enableVertexAttribArray(aPos);
 gl.vertexAttribPointer(aPos,2,gl.FLOAT,false,0,0);
 const U={};
 ['uRes','uMode','uFlow','uCornerFlame','uCornerScatter','uCornerProfile[0]','uFrame','uFrameTime','uFrameAb','uFrameDetail','uFrameBoundary','uFrameSides[0]','uFrameCustomSides','uScale','uOct','uW1','uW2','uTime','uCurl','uRise','uLinAng','uLinRadius','uLinWidth','uLinPosition','uLinShape','uLinInv','uLinC','uNType','uNChar','uKal','uKalRot','uAniso','uSeedOff',
- 'uPeaks','uSharp','uPeakH','uSway','uBlobN','uBlobPos[0]','uBlobR[0]','uBlobK',
+ 'uWave','uWavePlan','uWaveLayout','uBlack','uPeaks','uSharp','uPeakH','uSway','uBlobN','uBlobPos[0]','uBlobR[0]','uBlobK',
  'uGamma','uContrast','uOffset','uLut','uBands','uGrainMode','uGrainAmt','uGrainPx',
  'uPaper','uBgAmt','uBgTop','uBgBot',
  'uPinN','uPinPos[0]','uPinRad[0]','uPinAng[0]','uNormV','uOutField','uHue']
@@ -1176,14 +1331,31 @@ function setUniforms(W,H,exScale){
   gl.uniform1f(U['uLinRadius'],clamp(Number.isFinite(f.linRadius)?f.linRadius:100,10,400)/100);
   gl.uniform1f(U['uLinWidth'],clamp(Number.isFinite(f.linWidth)?f.linWidth:100,10,400)/100);
   gl.uniform1f(U['uLinPosition'],clamp(Number.isFinite(f.linPosition)?f.linPosition:0,-100,100)/100);
-  gl.uniform1i(U['uLinShape'],{line:0,radial:1,diamond:2,angle:3,four:4,bezier:5}[f.linShape]||0);
+  gl.uniform1i(U['uLinShape'],{line:0,radial:1,diamond:2,angle:3,four:4,bezier:5,wave:6}[f.linShape]||0);
   gl.uniform1i(U['uLinInv'],f.linInv?1:0);
   gl.uniform2f(U['uLinC'],(f.linCx==null?50:f.linCx)/100,(f.linCy==null?50:f.linCy)/100);
   gl.uniform1f(U['uScale'],.5*Math.pow(2,f.scale/25));
   gl.uniform1i(U['uOct'],clamp(f.octaves|0,1,6));
   gl.uniform1f(U['uW1'],f.warp1*.02);
   gl.uniform1f(U['uW2'],f.warp2*.02);
-  gl.uniform1f(U['uTime'],f.time*.08+_animT.z);
+  const waveShape=f.mode==='linear'&&f.linShape==='wave';
+  const wave=waveShape&&(f.warp2>0||f.waveLayout);
+  gl.uniform1i(U.uWaveLayout,f.waveLayout||0);
+  gl.uniform1f(U.uBlack,waveShape||f.mode==='ribbon'?(state.finish.black||0)/100:0);
+  let evolution=_animT.z;
+  if(wave){
+    // Use all seed bits. A closed orbit moves the two swells out of phase,
+    // while leaving the grain fixed and the first frame identical to the still.
+    const r=mulberry32((state.seed^0x57415645)>>>0),m=state.motion;
+    const sec=m.on&&!_thumbRendering?_frameTime:0;
+    const phase=(sec%m.loopSec)/m.loopSec*Math.PI*2;
+    evolution=m.loop?m.evo*.015*(Math.cos(phase)-1):sec*m.speed*.0012;
+    const drift=m.loop?(m.evo*.01+m.sway*.02)*Math.sin(phase):0;
+    gl.uniform4f(U.uWave,(r()-.5)*.14,7.1+r()*3.8,
+      r()*Math.PI*2+.56*evolution+.64*drift,r()*Math.PI*2-.48*evolution+.84*drift);
+    gl.uniform4f(U.uWavePlan,r()*2-1,r()*2-1,r()*2-1,r()*2-1);
+  }
+  gl.uniform1f(U['uTime'],f.time*.08+evolution);
   gl.uniform1f(U['uCurl'],(f.curl||0)/100);
   gl.uniform1f(U['uRise'],(f.rise||0)/100);
   gl.uniform1i(U['uNType'],{fbm:0,turb:1,ridge:2,voro:3}[f.ntype||'fbm']||0);
@@ -1192,7 +1364,7 @@ function setUniforms(W,H,exScale){
   gl.uniform1f(U['uKalRot'],(f.kalRot||0)*Math.PI/180);
   const a=f.aniso/50;
   gl.uniform2f(U['uAniso'],Math.pow(2,a),Math.pow(2,-a));
-  gl.uniform2f(U['uSeedOff'],(state.seed%1000)*.137+(f.mode==='frame'?0:_animT.x),(Math.floor(state.seed/1000)%1000)*.113);
+  gl.uniform2f(U['uSeedOff'],(state.seed%1000)*.137+(f.mode==='frame'||wave?0:_animT.x),(Math.floor(state.seed/1000)%1000)*.113);
   gl.uniform1f(U['uPeaks'],f.peaks);
   gl.uniform1f(U['uSharp'],f.sharp/100);
   gl.uniform1f(U['uPeakH'],f.peakH/100);
@@ -1286,6 +1458,7 @@ function renderGL(W,H,exScale){
 let _dirty=true,_ms=0,_recording=false;
 function loop(){
   requestAnimationFrame(loop);
+  if(waveGallery.open){playback.last=performance.now();return;}
   if(_recording)return;
   syncOverlay();
   if(state.motion.on){const playing=playback.playing;advanceTimeline();setAnimPhase(timelineTime());if(playing)_dirty=true;}
@@ -1386,13 +1559,89 @@ const clone=o=>JSON.parse(JSON.stringify(o));
 function isRibbon(){return state.field.mode==='ribbon'}
 function isCornerFlame(){return state.field.mode==='corner'}
 function isThermalFrame(){return state.field.mode==='frame'}
+function isWave(){return state.field.mode==='linear'&&state.field.linShape==='wave'}
+// IDs are persisted in the field. 0 (including older saves with no ID) is the original wave.
+const WAVE_LAYOUTS=[
+  ['shore','下辺の波'],['beams','斜めの光線'],['banks','対角の入江'],['arch','アーチ'],
+  ['fork','分かれ道'],['sides','左右の光'],['crescent','三日月'],['tide','上下の波'],
+  ['river','蛇行'],['ring','光の輪'],['fan','扇状の光'],['pools','光の島']
+];
+const waveGallery=$('#waveGallery');
+function shuffleWaves(layouts,random){
+  for(let i=layouts.length-1;i>0;i--){
+    const j=Math.floor(random()*(i+1));
+    [layouts[i],layouts[j]]=[layouts[j],layouts[i]];
+  }
+  return layouts;
+}
+let waveBag=[],wavePages=[],wavePage=0;
+function chooseWave(layout,seed){
+  state.field.waveLayout=layout;
+  applySeed(seed);
+  toast(WAVE_LAYOUTS[layout][1]+'　シード '+state.seed);
+}
+function showWavePage(index,random=Math.random){
+  if(!wavePages[index]){
+    // Two pages without replacement. Across the boundary at least four shapes change.
+    const previous=wavePages.at(-1)?.map(item=>item.layout)||[];
+    let order=shuffleWaves(WAVE_LAYOUTS.map((_,i)=>i),random);
+    if(previous.length){
+      const fresh=order.filter(i=>!previous.includes(i)).slice(0,4);
+      const rest=order.filter(i=>!fresh.includes(i));
+      order=[...shuffleWaves(fresh.concat(rest.slice(0,2)),random),...rest.slice(2)];
+    }
+    for(let i=0;i<order.length;i+=6){
+      wavePages.push(order.slice(i,i+6).map(layout=>({layout,seed:(random()*0x100000000)>>>0})));
+    }
+  }
+  wavePage=index;
+  const cards=$('#waveCards'),frag=document.createDocumentFragment();
+  const field=state.field,seed=state.seed,norm=_norm,key=_normKey,[w,h]=previewSize();
+  // Draw the actual current frame at preview resolution, including edits and effects.
+  // No new playback time, history entry or shared settings until the user chooses.
+  try{
+    for(const choice of wavePages[index]){
+      const card=ce('button'),cv=ce('canvas');
+      card.type='button';card.dataset.layout=WAVE_LAYOUTS[choice.layout][0];card.dataset.seed=choice.seed;
+      state.field={...field,waveLayout:choice.layout};state.seed=choice.seed;
+      renderGL(w,h,1);
+      cv.width=w;cv.height=h;cv.getContext('2d').drawImage(composeArtwork(w,h),0,0);
+      card.append(cv,ce('span',null,WAVE_LAYOUTS[choice.layout][1]));
+      card.addEventListener('click',()=>{
+        waveGallery.close();
+        pushUndo();chooseWave(choice.layout,choice.seed);
+      });
+      frag.append(card);
+    }
+  }finally{
+    state.field=field;state.seed=seed;_norm=norm;_normKey=key;renderGL(w,h,1);
+  }
+  cards.replaceChildren(frag);cards.scrollTop=0;
+  $('#wavePrev').disabled=index===0;
+  $('#wavePage').textContent=(index*6+1)+'〜'+(index*6+6)+' 案';
+}
+function openWaveGallery(random){
+  if(!isWave()||_recording||waveGallery.open)return;
+  wavePages=[];
+  showWavePage(0,random);
+  waveGallery.showModal();
+}
+$('#btnWaveGallery').addEventListener('click',()=>openWaveGallery());
+$('#wavePrev').addEventListener('click',()=>showWavePage(wavePage-1));
+$('#waveNext').addEventListener('click',()=>showWavePage(wavePage+1));
+$('#waveClose').addEventListener('click',()=>waveGallery.close());
+waveGallery.addEventListener('keydown',e=>e.stopPropagation());
+waveGallery.addEventListener('close',()=>{
+  if(waveGallery.open)return;
+  playback.last=performance.now();$('#waveCards').replaceChildren();wavePages=[];
+});
 function isCircularFrame(){return isThermalFrame()&&state.field.frameShape==='circle'}
 function rebaseQuick(name){
   quick={name:name||'カスタム',size:isThermalFrame()?(state.field.frameReach-1)/39*100:isCornerFlame()?state.field.cornerReach:50,flow:isThermalFrame()?state.field.frameFlare:isCornerFlame()?state.field.cornerWaves:isRibbon()?state.field.aniso:50,position:50,direction:isRibbon()?(state.field.flowAngle||0):(state.field.linAng==null?270:state.field.linAng),
     base:{field:clone(state.field),pins:clone(state.pins),grain:clone(state.grain),gradient:clone(state.studio.gradient)}};
 }
 function isPlainGradient(){
-  return state.field.mode==='linear'&&state.field.linShape==='line'&&!state.pins.length;
+  return state.field.mode==='linear'&&['line','wave'].includes(state.field.linShape)&&!state.pins.length;
 }
 function applyQuickShape(){
   if(!quick)return;
@@ -1433,7 +1682,7 @@ function paletteButton(p,cls){
   b.append(ramp,label);b.addEventListener('click',()=>setPalette(p));return b;
 }
 function buildQuickUI(){
-  ['U19','U19 ミラー','U19 アイス','基準サーモ','ニュートラル','基準','ダークサーマル'].forEach(name=>{
+  ['U19 VS 青','U19 VS 橙','U19','U19 ミラー','U19 アイス','基準サーモ','ニュートラル','基準','ダークサーマル'].forEach(name=>{
     $('#quickPalettes').appendChild(paletteButton(LUT_PRESETS.find(p=>p.name===name),'palette-card'));
   });
   UI.quickDirection=mkSel('グラデの方向',[
@@ -1459,7 +1708,8 @@ function buildQuickUI(){
     if(v>0&&state.grain.mode==='off')state.grain.mode='film';
     UI.grainMode.set(state.grain.mode);UI.grainAmt.set(v);
   });
-  [[UI.quickSize,'細かい','大きい'],[UI.quickFlow,'穏やか','強い'],[UI.quickGrain,'なめらか','ざらざら']].forEach(([ctl,a,b])=>{
+  UI.quickBlack=mkRange('黒の面積',0,100,1,0,v=>{state.finish.black=v});
+  [[UI.quickSize,'細かい','大きい'],[UI.quickFlow,'穏やか','強い'],[UI.quickBlack,'元のまま','広く'],[UI.quickGrain,'なめらか','ざらざら']].forEach(([ctl,a,b])=>{
     const wrap=ce('div','quick-control'),ends=ce('div','quick-ends');ends.append(ce('span',null,a),ce('span',null,b));
     wrap.append(ctl.row,ends);$('#quickControls').appendChild(wrap);
   });
@@ -1467,6 +1717,7 @@ function buildQuickUI(){
     if(!quick)return;pushUndo();quick.size=isCornerFlame()?quick.base.field.cornerReach:50;quick.flow=isCornerFlame()?quick.base.field.cornerWaves:isRibbon()?quick.base.field.aniso:50;quick.position=50;
     if(isThermalFrame()){quick.size=(quick.base.field.frameReach-1)/39*100;quick.flow=quick.base.field.frameFlare;}
     if(isCornerFlame())state.field.cornerScatter=quick.base.field.cornerScatter??0;
+    if(isRibbon()||isWave())state.finish.black=0;
     quick.direction=isRibbon()?(quick.base.field.flowAngle||0):(quick.base.field.linAng==null?270:quick.base.field.linAng);
     Object.assign(state.grain,quick.base.grain);applyQuickShape();toast('見た目の調整を基準に戻しました');
   });
@@ -1491,6 +1742,10 @@ function buildQuickUI(){
 function refreshQuickUI(){
   if(!quick||_thumbRendering)return;
   const plain=isPlainGradient();
+  $('#btnWaveGallery').hidden=!isWave();
+  if(isWave())$('#waveCurrent').textContent=WAVE_LAYOUTS[state.field.waveLayout||0][1]+' ›';
+  UI.quickBlack.row.parentElement.hidden=!(isWave()||isRibbon());
+  UI.quickBlack.set(state.finish.black||0);
   UI.quickSize.set(quick.size);UI.quickFlow.set(plain?quick.position:quick.flow);UI.quickGrain.set(state.grain.mode==='off'?0:state.grain.amount);
   const radial=state.field.mode==='linear'&&state.field.linShape==='radial';
   const sizeLabel=isThermalFrame()?'光の広がり':isCornerFlame()?'炎の長さ':plain?'グラデの幅':'模様の大きさ',flowLabel=isThermalFrame()?'炎の出方':plain?'グラデの位置':isRibbon()?'伸び具合':'うねりの強さ';
@@ -1522,22 +1777,37 @@ function refreshQuickUI(){
   document.querySelectorAll('[data-palette]').forEach(b=>b.setAttribute('aria-pressed',!!p&&b.dataset.palette===p.name));
   $('#currentRamp').style.background='linear-gradient(90deg,'+Array.from({length:33},(_,i)=>{const p=Math.round(i/32*(LUT_SIZE-1))*4;return 'rgb('+lutData[p]+','+lutData[p+1]+','+lutData[p+2]+') '+(i/32*100)+'%'}).join(',')+')';
   $('#quickHint').textContent=quick.name==='カスタム'||quick.name==='読み込んだ設定'?'現在の形を基準に調整できます。':'細かな設定はルックに合わせて調整済みです。';
-  if(isRibbon())$('#quickHint').textContent='大きさ・伸び具合・粒感で調整。別の構図は「形だけ変える」。';
+  if(isRibbon())$('#quickHint').textContent='「黒の面積」を右に動かすと、光の位置を保ったまま黒が広がります。0で元の明るさに戻ります。';
   if(isCornerFlame())$('#quickHint').textContent='四隅の強弱を選び、「形だけ変える」で別の構図に。';
   if(isThermalFrame())$('#quickHint').textContent='枠から流れる炎。画面下で瞬間を選び、グラデ編集で円形や上下左右の強弱を調整できます。';
   if(radial)$('#quickHint').textContent='中心位置と配色を保って、放射の広がりを変えられます。';
   if(plain)$('#quickHint').textContent='方向・幅・位置を調整できます。うねりは詳細設定から。';
+  if(isWave())$('#quickHint').textContent='「形だけ変える」で別の構図に。ルックの「構図を見比べる」では6案ずつ選べます。';
   const[w,h]=fullSize(),mx=maxRenderSize(),s=Math.min(1,mx/Math.max(w,h));
   $('#exportSize').textContent=isCircularFrame()?'円の外側は透過・PNGは余白をトリミング':hasExportMask()?'PNGはマスク外の余白をトリミング':Math.floor(w*s)+' × '+Math.floor(h*s)+' px';
   $('#exportSize').title='キャンバス '+Math.floor(w*s)+' × '+Math.floor(h*s)+' px';
   syncHistoryUI();
   refreshFramePreview();
 }
+function applySeed(seed){
+  if(!isWave())return applyRandom(seed);
+  state.seed=seed>>>0;
+  _blobs=blobState();refreshAll();
+}
 function varyShape(){
   pushUndo();
   const r=mulberry32((Date.now()^Math.floor(Math.random()*0xffffffff))>>>0);
   const f=state.field;
-  state.seed=Math.floor(r()*0xffffffff)>>>0;
+  const seed=Math.floor(r()*0xffffffff)>>>0;
+  if(isWave()){
+    const current=state.field.waveLayout||0;
+    if(waveBag.at(-1)===current)waveBag.pop();
+    if(!waveBag.length)waveBag=shuffleWaves(WAVE_LAYOUTS.map((_,i)=>i),r);
+    if(waveBag.at(-1)===current)waveBag.unshift(waveBag.pop());
+    chooseWave(waveBag.pop(),seed);
+    return;
+  }
+  state.seed=seed;
   const jitter=(v,span,min,max)=>clamp(v+(r()*2-1)*span,min,max);
   f.time=jitter(f.time,20,0,100);
   if(isRibbon()){f.flowCx=jitter(f.flowCx??50,12,10,90);f.flowCy=jitter(f.flowCy??50,12,10,90)}
@@ -1579,11 +1849,11 @@ function renderLookThumbnails(){
       state.seed=p.seed??20260816;state.pins=clone(p.pins||[]);
       state.lut.stops=clone(p.stops||(LUT_PRESETS.find(l=>l.name===p.lut)||LUT_PRESETS[0]).stops);
       state.lut.bands=0;state.lut.shift=0;state.lut.invert=false;
-      Object.assign(state.grain,p.grain);Object.assign(state.finish,{bg:0},p.finish);
+      Object.assign(state.grain,p.grain);Object.assign(state.finish,{bg:0,black:undefined},p.finish);
       _animT={z:0,x:0,h:0};_blobs=blobState();buildLut();
       const cv=card.querySelector('canvas');
       // Corner compositions need all four edges visible in the short thumbnail.
-      if(['corner','frame'].includes(p.field.mode)){cv.width=288;cv.height=Math.max(16,Math.round(288*(cv.clientHeight||55)/(cv.clientWidth||144)));}
+      if(card.classList.contains('look-full')){cv.width=288;cv.height=Math.max(16,Math.round(288*(cv.clientHeight||55)/(cv.clientWidth||144)));}
       renderGL(cv.width*2,cv.height*2,1);
       cv.getContext('2d').drawImage(view,0,0,cv.width,cv.height);
       card.dataset.ready='true';
@@ -1688,15 +1958,16 @@ function refreshStopCtl(){
 }
 /* ============ build panel ============ */
 function buildPresets(){
-  const primary=['サーモフレーム','四隅フレア','溶融リボン','KVスワール','グラデ','ラジアル'];
+  const primary=['サーモフレーム','四隅フレア','溶融リボン','KVスワール','グラデ','ラジアル','U19 Wave'];
   const order=[...primary.map(name=>PRESETS.find(p=>p.name===name)),...PRESETS.filter(p=>!primary.includes(p.name))];
   order.forEach((p,i)=>{
-    const ch=ce('button','look-card'+(['corner','frame'].includes(p.field.mode)?' look-full':''));ch.type='button';ch.dataset.look=p.name;
+    const full=['corner','frame'].includes(p.field.mode)||p.field.linShape==='wave';
+    const ch=ce('button','look-card'+(full?' look-full':''));ch.type='button';ch.dataset.look=p.name;
     ch.setAttribute('aria-pressed','false');ch.setAttribute('aria-label','ルック: '+p.name);
     const cv=document.createElement('canvas');cv.width=144;cv.height=180;cv.setAttribute('aria-hidden','true');
     ch.append(cv,ce('span',null,p.name));
     ch.addEventListener('click',()=>{pushUndo();applyPreset(p,{preserveSettings:true});toast('ルック: '+p.name+'（色と設定は保持）')});
-    $(i<6?'#presets':'#extraPresets').appendChild(ch);
+    $(i<primary.length?'#presets':'#extraPresets').appendChild(ch);
   });
   renderUserLuts();
 }
@@ -1746,7 +2017,7 @@ function commitUserLut(){
   refreshQuickUI();
 }
 const DEFAULT_FIELD={...FRAME_LAYOUT_DEFAULTS,mode:'warp',cornerReach:50,cornerWaves:60,cornerScatter:0,frameReach:13,frameFlare:35,frameScale:3,frameWidth:.6,framePhase:0,frameAb:8,frameFlow:0,frameLayers:0,flowAngle:0,flowZoom:100,flowCx:50,flowCy:50,scale:30,octaves:4,warp1:55,warp2:45,aniso:0,time:0,curl:0,rise:0,ntype:'fbm',nchar:50,kal:0,kalRot:0,
-  linAng:270,linShape:'line',linInv:false,linCx:50,linCy:50,linRadius:100,linWidth:100,linPosition:0,
+  linAng:270,linShape:'line',linInv:false,linCx:50,linCy:50,linRadius:100,linWidth:100,linPosition:0,waveLayout:undefined,
   peaks:3,sharp:45,peakH:75,sway:40,blobN:3,blobSize:52,blobSoft:55,gamma:50,contrast:56,offset:0,norm:false};
 function applyPresetField(field,preserveSettings=false){
   // 枠の形・サイズ・各方向の調整と静止画の時刻は、模様から独立した制作設定。
@@ -1785,7 +2056,7 @@ function applyPreset(p,{preserveSettings=false}={}){
     _animT={z:0,x:0,h:0};
     state.lut.bands=(p.lutOpts&&p.lutOpts.bands)||0;state.lut.invert=false;state.lut.shift=0;
     Object.assign(state.grain,{paper:state.grain.paper},p.grain);
-    Object.assign(state.finish,{bg:0,bgTop:'#d9c4a8',bgBot:'#26060f'},p.finish);
+    Object.assign(state.finish,{bg:0,bgTop:'#d9c4a8',bgBot:'#26060f',black:undefined},p.finish);
   }
   state.pins=(p.pins||[]).map(x=>({...x}));
   selPin=state.pins.length-1;
@@ -1838,11 +2109,11 @@ function buildField(){
   UI.flowZoom=mkRange('模様の拡大率 %',25,1600,5,f.flowZoom||100,v=>{f.flowZoom=v});
   oRibbon.append(UI.flowAngle.row,UI.flowZoom.row,ce('div','hint','低いオクターブで滑らかな膜を作ります。縦横比で帯の伸び方、ワープで溜まり方を調整。'));fm.append(oRibbon);
   const oLin=ce('div');oLin.dataset.for='linear';
-  UI.linShape=mkSeg([['line','直線'],['radial','放射'],['four','4色'],['diamond','菱形'],['angle','角度'],['bezier','曲線']],f.linShape||'line',v=>{f.linShape=v;buildLut();refreshAll()});
+  UI.linShape=mkSeg([['line','直線'],['wave','波'],['radial','放射'],['four','4色'],['diamond','菱形'],['angle','角度'],['bezier','曲線']],f.linShape||'line',v=>{f.linShape=v;buildLut();refreshAll()});
   const dirRow=ce('div','btnrow');
   [['↓ 下へ',270],['↑ 上へ',90],['→ 右へ',0],['← 左へ',180]].forEach(([lb,ang])=>{
     const b=ce('button','btn',lb);
-    b.addEventListener('click',()=>{pushUndo();f.linShape='line';f.linAng=ang;refreshAll()});
+    b.addEventListener('click',()=>{pushUndo();if(f.linShape!=='wave')f.linShape='line';f.linAng=ang;refreshAll()});
     dirRow.appendChild(b);
   });
   const invB=ce('button','btn wide','⇅ グラデ反転');
@@ -1927,6 +2198,9 @@ function refreshAll(){
   [UI.scale,UI.oct,UI.w1,UI.w2,UI.aniso].forEach(ctl=>ctl.row.hidden=isCornerFlame()||isThermalFrame());
   document.querySelectorAll('#fMode [data-for]').forEach(o=>o.style.display=o.dataset.for===f.mode?'':'none');
   UI.scale.set(f.scale);UI.oct.set(f.octaves);UI.w1.set(f.warp1);UI.w2.set(f.warp2);
+  const waveLabel=isWave()?'波の強さ':'ワープ2';
+  UI.w2.row.firstChild.textContent=waveLabel;
+  UI.w2.row.querySelectorAll('input').forEach(input=>input.setAttribute('aria-label',waveLabel));
   UI.curl.set(f.curl||0);UI.rise.set(f.rise||0);
   UI.ntype.set(f.ntype||'fbm');UI.nchar.set(f.nchar==null?50:f.nchar);
   UI.linShape.set(f.linShape||'line');
@@ -1934,8 +2208,8 @@ function refreshAll(){
   UI.linCx.set(f.linCx==null?50:f.linCx);UI.linCy.set(f.linCy==null?50:f.linCy);
   UI.linRadius.set(f.linRadius==null?100:f.linRadius);
   UI.linWidth.set(f.linWidth==null?100:f.linWidth);UI.linPosition.set(f.linPosition||0);
-  const centered=['radial','diamond','angle'].includes(f.linShape),linearWidth=['line','bezier','angle'].includes(f.linShape);
-  UI.linAng.row.style.display=['line','diamond','angle'].includes(f.linShape)?'':'none';
+  const centered=['radial','diamond','angle'].includes(f.linShape),linearWidth=['line','wave','bezier','angle'].includes(f.linShape);
+  UI.linAng.row.style.display=['line','wave','diamond','angle'].includes(f.linShape)?'':'none';
   UI.linCx.row.style.display=centered?'':'none';UI.linCy.row.style.display=centered?'':'none';
   UI.linRadius.row.style.display=['radial','diamond'].includes(f.linShape)?'':'none';
   UI.linWidth.row.style.display=linearWidth?'':'none';UI.linPosition.row.style.display=linearWidth?'':'none';
@@ -1958,6 +2232,7 @@ function refreshAll(){
   $('#customWH').style.display=state.canvas.mode==='custom'?'':'none';
   UI.customW.value=state.canvas.w;UI.customH.value=state.canvas.h;
   $('#seed').value=state.seed;
+  $('#seedHint').textContent=isWave()?'シードで今の構図のうねりを変えます。構図ごと残すには設定URLをコピーしてください。':'シード変更・全体ランダムは、形・配色・質感をまとめて変更します。';
   refreshStopCtl();
   refreshPinCtl();
   drawOverlay();
@@ -1994,7 +2269,7 @@ function applyRandom(seed){
   f.gamma=42+r()*16;
   f.contrast=48+r()*24;
   f.offset=(r()*16-8)|0;
-  const lp=LUT_PRESETS[(r()*LUT_PRESETS.length)|0];
+  const lp=SEEDED_LUT_PRESETS[(r()*SEEDED_LUT_PRESETS.length)|0];
   state.lut.stops=lp.stops.map(s=>({...s}));
   state.lut.bands=r()<.15?(3+((r()*9)|0)):0;
   state.lut.invert=false;
@@ -2014,15 +2289,25 @@ function applyRandom(seed){
   buildLut();refreshAll();
 }
 /* ============ URL serialize ============ */
+function pausedWaveTime(){
+  return isWave()&&state.motion.on&&!playback.playing?playback.time:undefined;
+}
+function restoreWaveTime(time){
+  if(!isWave()||!state.motion.on)return;
+  playback.playing=!Number.isFinite(time);
+  playback.time=playback.playing?0:clamp(time,0,state.motion.loopSec);
+  playback.last=performance.now();
+  setAnimPhase(timelineTime());
+}
 function encodeState(){
   const o={v:1,seed:state.seed,canvas:state.canvas,studio:{...state.studio,image:{...state.studio.image,data:''},slit:{...state.studio.slit,imageData:''}},
-    field:{...state.field},
+    field:{...state.field},waveTime:pausedWaveTime(),
     lut:{stops:state.lut.stops.map(s=>({p:+s.p.toFixed(4),c:s.c,h:s.h||0})),bands:state.lut.bands,invert:state.lut.invert,shift:state.lut.shift},
     grain:{...state.grain},finish:{...state.finish},mask:{...state.mask},motion:{...state.motion},
     pins:(state.pins||[]).map(p=>({x:+p.x.toFixed(4),y:+p.y.toFixed(4),r:+p.r.toFixed(3),a:Math.round(p.a)}))};
   return encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(o)))));
 }
-function decodeState(hash){
+function decodeState(hash,restorePlayhead=true){
   try{
     const o=JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(hash)))));
     if(o.v!==1)return false;
@@ -2031,6 +2316,7 @@ function decodeState(hash){
     if(o.canvas)Object.assign(state.canvas,o.canvas);
     if(o.field){
       Object.assign(state.field,FRAME_LAYOUT_DEFAULTS,o.field);
+      if(!Number.isInteger(o.field.waveLayout)||!WAVE_LAYOUTS[o.field.waveLayout])delete state.field.waveLayout;
       state.field.frameShape=o.field.frameShape==='circle'?'circle':'rect';
       state.field.frameSize=clamp(Number.isFinite(o.field.frameSize)?o.field.frameSize:90,20,100);
       for(const [side] of FRAME_SIDES)for(const [param,,min,max,base] of FRAME_SIDE_PARAMS){const key='frame'+side+param;state.field[key]=clamp(Number.isFinite(o.field[key])?o.field[key]:base,min,max);}
@@ -2048,6 +2334,8 @@ function decodeState(hash){
     }
     if(o.grain)Object.assign(state.grain,o.grain);
     if(o.finish)Object.assign(state.finish,o.finish);
+    if(Number.isFinite(o.finish?.black))state.finish.black=clamp(o.finish.black,0,100);
+    else delete state.finish.black;
     if(o.mask)Object.assign(state.mask,o.mask);
     if(o.motion)Object.assign(state.motion,o.motion);
     state.pins=Array.isArray(o.pins)?o.pins.slice(0,6).map(p=>({
@@ -2056,6 +2344,7 @@ function decodeState(hash){
     selStop=0;_blobs=blobState();
     rebaseQuick('読み込んだ設定');
     restoreFramePlayback();
+    if(restorePlayhead)restoreWaveTime(o.waveTime);
     return true;
   }catch(e){return false}
 }
@@ -2366,6 +2655,7 @@ function pushUndo(){
   REDO.length=0;syncHistoryUI();
 }
 function travelHistory(from,to,msg){
+  if(waveGallery.open)return;
   if(!from.length)return;
   const current=historyEntry();
   while(from.length&&from[from.length-1].json===current.json&&from[from.length-1].image===current.image)from.pop();
@@ -2533,7 +2823,7 @@ $('#dice').addEventListener('click',()=>{pushUndo();applyRandom((Date.now()^(Mat
 $('#seed').addEventListener('change',()=>{
   const v=Math.abs(parseInt($('#seed').value,10)||0)>>>0;
   pushUndo();
-  applyRandom(v);
+  applySeed(v);
 });
 window.addEventListener('keydown',e=>{
   const editing=e.target&&(e.target.isContentEditable||/TEXTAREA|SELECT/.test(e.target.tagName)||(e.target.tagName==='INPUT'&&/text|number/.test(e.target.type)));
@@ -2775,7 +3065,12 @@ function buildStudio(){
   `;document.head.append(css);
   const grad=ce('details','studio-section');grad.id='gradientEditor';grad.append(ce('summary',null,'グラデーションを編集'));
   $('#motionFeature').before(grad);
-  const shape=mkSel('グラデーションの形',[['frame','サーモフレーム'],['corner','四隅フレア'],['ribbon','流体リボン'],['line','リニア'],['radial','ラジアル'],['four','4色'],['diamond','ダイヤモンド'],['angle','角度'],['bezier','ベジェ']],state.field.linShape,v=>{if(['frame','ribbon','corner'].includes(v)){const preset=PRESETS.find(p=>p.name===({frame:'サーモフレーム',corner:'四隅フレア',ribbon:'溶融リボン'})[v]);applyPresetField(preset.field,true);state.pins=[];}else{state.field.mode='linear';state.field.linShape=v;}buildLut();rebaseQuick('カスタム');refreshAll();redraw()});
+  const shape=mkSel('グラデーションの形',[['frame','サーモフレーム'],['corner','四隅フレア'],['ribbon','流体リボン'],['line','リニア'],['wave','U19 Wave'],['radial','ラジアル'],['four','4色'],['diamond','ダイヤモンド'],['angle','角度'],['bezier','ベジェ']],state.field.linShape,v=>{
+    const look={frame:'サーモフレーム',corner:'四隅フレア',ribbon:'溶融リボン',wave:'U19 Wave'}[v];
+    if(look){applyPresetField(PRESETS.find(p=>p.name===look).field,true);state.pins=[];}
+    else{state.field.mode='linear';state.field.linShape=v;}
+    buildLut();rebaseQuick('カスタム');refreshAll();redraw();
+  });
   grad.append(shape.row);studioControls.push({path:'field.linShape',ctl:shape});
   const sharpness=studioRange(grad,'境界のくっきり感','studio.gradient.sharpness',0,85);sharpness.row.id='gradientSharpness';
   const sharpHint=ce('p','hint','上げるほど、色が混ざる幅を狭めます。0で元の柔らかさに戻せます。');sharpHint.id='gradientSharpnessHint';grad.append(sharpHint);
@@ -2854,7 +3149,7 @@ function refreshStudio(){
       if(isCornerFlame()){ctl.row.hidden=true;continue;}
       if(path.startsWith('field.flow')||path==='field.aniso'){ctl.row.hidden=!isRibbon();continue;}
       if(isRibbon()){ctl.row.hidden=true;continue;}
-      const linear=['line','bezier','angle'].includes(shape);const show=path==='field.linAng'?['line','diamond','angle'].includes(shape):['field.linWidth','field.linPosition'].includes(path)?linear:path==='field.linRadius'?['radial','diamond'].includes(shape):['radial','diamond','angle'].includes(shape);ctl.row.hidden=!show;
+      const linear=['line','wave','bezier','angle'].includes(shape);const show=path==='field.linAng'?['line','wave','diamond','angle'].includes(shape):['field.linWidth','field.linPosition'].includes(path)?linear:path==='field.linRadius'?['radial','diamond'].includes(shape):['radial','diamond','angle'].includes(shape);ctl.row.hidden=!show;
     }
   }
   for(const {path,ctl} of studioControls){
@@ -2920,7 +3215,7 @@ function gradientHandles(){
   if(shape==='four')return g.anchors.map((p,i)=>({p,kind:'corner',i,label:String(i+1)}));
   if(shape==='bezier')return g.paths.flatMap((path,j)=>path.map((p,i)=>({p,kind:'bezier',j,i,label:i===0?'始':i===3?'終':'',control:i===1||i===2})));
   const a=radians(f.linAng),dir=[Math.cos(a),Math.sin(a)];
-  if(shape==='line'){
+  if(shape==='line'||shape==='wave'){
     const center=[.5+dir[0]*f.linPosition/100/asp,.5+dir[1]*f.linPosition/100],r=f.linWidth/200;
     return[{p:[center[0]-dir[0]*r/asp,center[1]-dir[1]*r],kind:'line',i:0,label:'始'},{p:center,kind:'lineCenter',label:'移動'},{p:[center[0]+dir[0]*r/asp,center[1]+dir[1]*r],kind:'line',i:1,label:'終'}];
   }
@@ -3143,7 +3438,7 @@ function drawTimeline(){
 }
 function drawCurveEditor(){const cv=$('#curveCanvas');if(!cv||$('#curveEditor').hidden)return;const c=cv.getContext('2d'),w=cv.width,h=cv.height;c.clearRect(0,0,w,h);const key=selectedKeyObject(),v=state.studio.animation.remap?state.studio.animation.curve:key?.curve||[.25,.1,.25,1],p=(x,y)=>[20+x*(w-40),h-20-y*(h-40)];c.strokeStyle='#6a6a74';c.beginPath();c.moveTo(...p(0,0));c.lineTo(...p(v[0],v[1]));c.moveTo(...p(1,1));c.lineTo(...p(v[2],v[3]));c.stroke();c.strokeStyle='#ff5a1f';c.lineWidth=2;c.beginPath();c.moveTo(...p(0,0));c.bezierCurveTo(...p(v[0],v[1]),...p(v[2],v[3]),...p(1,1));c.stroke();for(let i=0;i<2;i++){c.fillStyle='#e6e6ef';c.beginPath();c.arc(...p(v[i*2],v[i*2+1]),7,0,Math.PI*2);c.fill()}}
 
-function projectSnapshot(){return{...stateRecord(),maskImage:_maskImg?.src||''}}
+function projectSnapshot(){return{...stateRecord(),waveTime:pausedWaveTime(),maskImage:_maskImg?.src||''}}
 function buildProjectUI(){
   const panel=ce('details','studio-section');panel.id='projectEditor';panel.append(ce('summary',null,'作品を保存・読み込む'));
   const name=ce('input');name.type='text';name.id='projectName';name.placeholder='作品名';name.maxLength=60;name.setAttribute('aria-label','作品名');panel.append(name);
@@ -3164,8 +3459,11 @@ function loadProject(project){
   const backup=stateRecord();
   try{
     const hash=encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify({...project,v:1})))));
-    if(!decodeState(hash))throw Error('設定の形式が不正です');
-    state.studio=normalizeStudio(project.studio);const loaded=stateRecord();restoreRecord(backup,false);pushUndo();restoreRecord(loaded);if(isThermalFrame())restoreFramePlayback();else playback.time=0;selectedKey=null;_maskImg=null;if(typeof project.maskImage==='string'&&project.maskImage.startsWith('data:image/')){const im=new Image();im.onload=()=>{_maskImg=im;redraw()};im.src=project.maskImage;}ensureImages();buildLut();refreshAll();redraw();
+    if(!decodeState(hash,false))throw Error('設定の形式が不正です');
+    state.studio=normalizeStudio(project.studio);const loaded=stateRecord();restoreRecord(backup,false);pushUndo();restoreRecord(loaded);
+    if(isThermalFrame())restoreFramePlayback();else playback.time=0;
+    restoreWaveTime(project.waveTime);
+    selectedKey=null;_maskImg=null;if(typeof project.maskImage==='string'&&project.maskImage.startsWith('data:image/')){const im=new Image();im.onload=()=>{_maskImg=im;redraw()};im.src=project.maskImage;}ensureImages();buildLut();refreshAll();redraw();
   }catch(e){restoreRecord(backup);throw e}
 }
 function exportName(){return (state.studio.output.name||'thermal-flow').replace(/[\\/:*?"<>|\x00-\x1f]/g,'-').trim().slice(0,80)||'thermal-flow'}
@@ -3389,7 +3687,7 @@ buildFramePreview();
 const params=new URLSearchParams(location.search),qp=params.get('p');
 if(Object.hasOwn(SIZE_PRESETS,params.get('size')))state.canvas.mode=params.get('size');
 if(qp){
-  const p=PRESETS.find(x=>x.name.toLowerCase()===qp.toLowerCase());
+  const p=PRESETS.find(x=>x.name.toLowerCase()===(qp==='melt'?'溶融ウェーブ':qp.toLowerCase()));
   if(p){
     if(p.colorOnly&&location.hash.length<=2)applyPreset(PRESETS.find(p=>p.name==='KVスワール'));
     applyPreset(p);
@@ -3397,12 +3695,37 @@ if(qp){
 }else if(location.hash.length<=2){
   applyPreset(PRESETS.find(p=>p.name==='KVスワール'));
 }
+const paletteId=params.get('palette');
+if((isWave()||isRibbon())&&location.hash.length<=2){
+  const seed=params.get('seed');
+  if(/^\d{1,10}$/.test(seed)&&Number(seed)<=0xffffffff){
+    state.seed=Number(seed);_blobs=blobState();
+  }
+  const layout=WAVE_LAYOUTS.findIndex(([id])=>id===params.get('layout'));
+  if(isWave()&&layout>=0)state.field.waveLayout=layout;
+  // Short trial links use just the edited values. A full settings hash always wins.
+  function readNumber(param,target,key){
+    const value=params.get(param);
+    if(value&&Number.isFinite(+value))target[key]=clamp(+value,0,100);
+  }
+  if(isRibbon()){
+    readNumber('x',state.field,'flowCx');readNumber('y',state.field,'flowCy');
+    readNumber('time',state.field,'time');
+  }
+  readNumber('grain',state.grain,'amount');readNumber('black',state.finish,'black');
+  rebaseQuick(quick.name);
+}
+if(paletteId&&location.hash.length<=2){
+  const palette=LUT_PRESETS.find(p=>p.id===paletteId);
+  if(palette)state.lut.stops=clone(palette.stops);
+}
 if(location.hash.length>2&&decodeState(location.hash.slice(1)))toast('URLから設定を復元しました');
 if(!quick)rebaseQuick('カスタム');
 buildLut();
 refreshAll();
 requestAnimationFrame(loop);
 renderLookThumbnails();
+if(isWave()&&location.hash.length<=2&&params.get('gallery')==='1')openWaveGallery(mulberry32(state.seed));
 /* ML_KEYBOARD_BEGIN:integration */
 window.addEventListener('DOMContentLoaded',()=>{
   if(!window.MLEditorHistory||document.body.dataset.graphicsStatus==='unavailable')return;
@@ -3438,7 +3761,7 @@ window.addEventListener('DOMContentLoaded',()=>{
     }
   };
   bind();
-  MLNumberInputs.bind({number:$('#seed'),min:0,max:4294967295,step:1,integer:true,getValue:()=>state.seed,setValue:v=>applyRandom(v)});
+  MLNumberInputs.bind({number:$('#seed'),min:0,max:4294967295,step:1,integer:true,getValue:()=>state.seed,setValue:applySeed});
   for(const [input,key]of [[UI.customW,'w'],[UI.customH,'h']])MLNumberInputs.bind({number:input,step:1,integer:true,getValue:()=>state.canvas[key],commitEvents:['change']});
   const observer=new MutationObserver(bind);observer.observe(document.body,{childList:true,subtree:true});
   document.body.insertAdjacentHTML('beforeend','<span class="ml-history-status">数値は直接入力・↑↓で調整。Shiftは10倍。⌘ / Ctrl Zで取り消し。</span>');
