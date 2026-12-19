@@ -7,7 +7,7 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {execFileSync} = require('node:child_process');
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const url = pathToFileURL(path.resolve(__dirname,'../tools/heatmap-blur.html')).href;
+const url = process.env.HEATMAP_URL || pathToFileURL(path.resolve(__dirname,'../tools/heatmap-blur.html')).href;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(),'heatmap-media-'));
 const file = name => path.join(tmp,name);
 const ffmpeg = (...args) => execFileSync('ffmpeg',['-v','error',...args],{maxBuffer:32*1024*1024});
@@ -17,7 +17,10 @@ const delta = (a,b) => a.reduce((sum,c,i)=>sum+Math.abs(c-b[i]),0)/a.length;
 async function exercise(page) {
   const errors=[];
   page.on('pageerror',err=>errors.push(err.message));
-  await page.route(/^https?:/,route=>route.abort());
+  await page.route(/^https?:/,route=>{
+    const req=route.request();
+    return new URL(req.url()).origin===new URL(url).origin&&req.method()==='GET'?route.continue():route.abort();
+  });
   const click = selector=>page.locator(selector).click();
   const mode = name=>click('#colorModes [data-v='+name+']');
   const state = ()=>page.evaluate(()=>HMB.state);
@@ -164,8 +167,122 @@ async function exercise(page) {
   await page.waitForFunction(()=>userVideo?.isPngMov&&playing&&playhead>.1);
   await row(.5);
   await page.waitForFunction(()=>userVideo.frameTime===.5&&playhead===.5);
-  assert.deepEqual(errors,[]);
   console.log('PASS still, controls, 24→30 fps, seek, loop, silent MP4 playback, alpha PNG/MOV');
+  // 新しい入口は保存済みの状態に左右されず、自作サンプルが6案同時に動く。
+  const before=await page.evaluate(()=>localStorage.getItem(LSKEY));
+  await page.setViewportSize({width:1040,height:900});
+  await page.goto(url+'?workspace=media&motion=thermal&compare=1');
+  await page.waitForFunction(()=>comparing&&gridLayout&&playing&&playhead>.1);
+  assert.equal(await page.evaluate(()=>S.colorMode==='thermal'&&S.colorPattern==='rise'&&userImage===demoImage),true);
+  const patterns=['rise','fall','slide','ripple','contour','drift'];
+  assert.deepEqual(await page.locator('.motionTile').evaluateAll(els=>els.map(el=>el.dataset.pattern)),patterns);
+  async function measure(label){
+    const fps=await page.evaluate(async()=>{
+      const frame=()=>new Promise(requestAnimationFrame);
+      const start=await frame(); let n=0,end=start;
+      while(end-start<800){end=await frame(); n++;}
+      return Math.round(n*1000/(end-start));
+    });
+    console.log('Comparison',label,'rAF/s',fps);
+  }
+  await measure('sample');
+  assert.equal(await page.evaluate(()=>localStorage.getItem(LSKEY)),before);
+  // WebGLは左下原点。等倍で同じ走査線を読み、タイルを選択した後の編集画面と比べる。
+  async function tiles(t,alpha=false){
+    await row(t);
+    return page.evaluate(alpha=>{
+      const {w,h,origins}=gridLayout, line=new Uint8Array(w*4);
+      return origins.map(([x,y])=>{
+        // 上下方向が交差する中央を避け、デモでは高さ1/3の行を使う。
+        const top=userImage===demoImage&&S.src==='image'?Math.floor(h/3):Math.floor(h/2);
+        gl.readPixels(x,y+h-1-top,w,1,gl.RGBA,gl.UNSIGNED_BYTE,line);
+        return Array.from(line).filter((_,i)=>(i%4===3)===alpha);
+      });
+    },alpha);
+  }
+  const zero=await tiles(0), later=await tiles(.4);
+  assert.deepEqual(await tiles(1.5),zero);
+  for(const [i,name] of patterns.entries()){
+    assert.ok(delta(zero[i],later[i])>5,name+' animates');
+    for(let j=0;j<i;j++) assert.ok(delta(zero[i],zero[j])+delta(later[i],later[j])>5,name+' differs from '+patterns[j]);
+  }
+  await range('colorDepth',0);
+  const flat=await tiles(.25);
+  for(const pixels of await tiles(.75)) assert.ok(delta(pixels,flat[0])<.1);
+  await range('colorCycles',3);
+  await range('colorDepth',83);
+  async function upload(source){
+    const choosing=page.waitForEvent('filechooser');
+    await click('#compareUpload'); await (await choosing).setFiles(source);
+  }
+  await upload(file('still.png'));
+  await page.waitForFunction(()=>userImage!==demoImage&&S.src==='image'&&comparing);
+  await page.evaluate(()=>{HMB.set('q','1');HMB.set('size','320x240');});
+  async function switchAll(source){
+    const all=await tiles(.3);
+    assert.equal(all[0].length,960);
+    for(const [i,name] of patterns.entries()){
+      if(i) await click('#compareMotions');
+      await click('.motionTile[data-pattern='+name+']');
+      const settings=await page.evaluate(()=>[comparing,playing,S.colorPattern,S.colorDepth,S.colorCycles,S.colorMode,playhead]);
+      assert.deepEqual(settings,[false,false,name,83,3,'thermal',.3]);
+      const diff=delta(await row(.3),all[i]);
+      assert.ok(diff<.1,source+' '+name+' comparison row error '+diff);
+      if(source==='video'){
+        const samples=[];
+        for(let f=0;f<60;f++) samples.push(await row(f/30));
+        const out=name+'.mp4';
+        await download('video',out);
+        const streams=probe(out);
+        assert.equal(streams.length,1);
+        assert.deepEqual([+streams[0].nb_frames,+streams[0].duration],[60,2]);
+        const decoded=ffmpeg('-i',file(out),'-vf','scale=in_color_matrix=bt709,format=rgb24,crop=320:1:0:120','-f','rawvideo','-');
+        const max=Math.max(...samples.map((pixels,f)=>delta(pixels,decoded.subarray(f*960,(f+1)*960))));
+        console.log(name,'MP4 max row MAE',max);
+        assert.ok(max<8);
+        await row(.3);
+      }
+    }
+    await click('#compareMotions');
+  }
+  await switchAll('image');
+  await upload(file('moving.mp4'));
+  await page.waitForFunction(()=>comparing&&videoMode()&&playing&&playhead>.1);
+  await measure('video');
+  await row(1.85); await click('#play');
+  await page.waitForFunction(()=>playing&&playhead<.5);
+  await click('#ruler');
+  await page.waitForFunction(()=>!playing&&!userVideo.seeking&&Math.abs(playhead-1)<.03);
+  await switchAll('video');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(()=>comparing),false);
+  await page.selectOption('#colorPattern','contour');
+  await click('#wbUndo'); assert.equal((await state()).colorPattern,'drift');
+  await click('#wbRedo'); assert.equal((await state()).colorPattern,'contour');
+  await click('#presets [data-n=ICE]');
+  await click('#vfxSeg [data-v=heat]');
+  await click('#compareMotions');
+  const custom=await tiles(.7);
+  await click('.motionTile[data-pattern=ripple]');
+  assert.equal((await state()).colorMode,'palette');
+  assert.ok(delta(await row(.7),custom[3])<.1);
+  await page.selectOption('#colorPattern','contour');
+  await mode('thermal');
+  await click('#bgSeg [data-v=alpha]');
+  await click('#compareMotions');
+  await upload({name:'mask.svg',mimeType:'image/svg+xml',buffer:Buffer.from(svg)});
+  await page.waitForFunction(()=>S.src==='image'&&userImageAlpha&&comparing);
+  const a=await tiles(.2,true), b=await tiles(.65,true);
+  for(const mask of a.concat(b)){
+    assert.equal(mask[0],0); assert.equal(mask[160],255);
+    assert.deepEqual(mask,a[0]);
+  }
+  await click('#compareClose');
+  assert.equal((await state()).colorPattern,'contour');
+  await page.goto(url+'?workspace=media&motion=thermal');
+  assert.equal(await page.evaluate(()=>!comparing&&!userImage&&S.colorPattern==='rise'),true);
+  console.log('PASS 6 synchronized motions, image + video switching, loop, MP4, alpha, old URL');
+  assert.deepEqual(errors,[]);
 }
 
 (async()=>{

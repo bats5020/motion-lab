@@ -85,6 +85,53 @@ textarea:focus,select:focus,input[type=text]:focus{outline:none;border-color:var
 #colorModes button[data-v=thermal]{flex:1.5}
 #colorModes i{display:inline-block;width:29px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
 #colorControls .hint{font-variant-numeric:tabular-nums}
+#colorPattern{width:0}
+#compareMotions{white-space:nowrap}
+/* 動きの比較も通常のキャンバスとタイムラインを使う */
+body.workbench.comparing{overflow:hidden}
+.comparing :is(#workbenchTop,#libraryPanel,#panel,#kctl,#meta,.wb-stage-head){display:none!important}
+.comparing #stageWrap{position:fixed;inset:0;z-index:10;height:100dvh!important;min-height:0!important}
+.workbench.comparing #stage{padding:0;background:var(--bg)}
+.workbench.comparing #view{position:absolute;z-index:1;background:none;box-shadow:none;pointer-events:none}
+#compareHead,#compareTools,#compareGrid{display:none}
+.comparing #compareHead,.comparing #compareTools{display:flex;align-items:center;gap:16px;background:var(--panel);padding:12px 20px}
+#compareHead{border-bottom:1px solid var(--line);font-size:12px}
+#compareHead h2{font-size:14px;margin:0;font-weight:600}
+#compareSource{font-size:11px;color:var(--sub);margin-right:auto}
+#compareTools{justify-content:center;border-top:1px solid var(--line)}
+#compareTools .prow{margin:0;flex:1;max-width:340px;min-width:0}
+#compareTools .prow>span:first-child{flex-basis:auto;white-space:nowrap}
+#compareHint{color:var(--sub);font-size:11px}
+.comparing #compareGrid{display:grid;position:absolute}
+.motionTile{container-type:inline-size;display:grid;grid-template-rows:minmax(0,1fr) var(--cap);padding:0;background:none;border:0;min-width:0;cursor:pointer;color:var(--sub)}
+.tileArt{border-radius:2px;outline:1px solid var(--line);background:repeating-conic-gradient(#26262c 0% 25%,#1a1a1f 0% 50%) 0 0/16px 16px}
+.tileLabel{display:flex;gap:9px;align-items:center;white-space:nowrap;font-size:12px}
+.tileLabel small{font:10px var(--mono);color:var(--faint)}
+.tileLabel:after{content:"↗";margin-left:auto;font-size:14px;color:var(--faint)}
+.motionTile[aria-pressed=true] .tileArt{outline:2px solid var(--accent)}
+.motionTile[aria-pressed=true] .tileLabel:after{content:"✓ 選択中";font-size:10px;color:#afcbff}
+.motionTile:hover .tileArt{outline:2px solid var(--text)}
+.motionTile:is(:hover,[aria-pressed=true]) .tileLabel{color:var(--text)}
+@container (max-width:155px){
+  .tileLabel{gap:4px;font-size:11px}
+  .motionTile[aria-pressed=true] .tileLabel:after{content:"✓"}
+}
+@container (max-width:100px){
+  .tileLabel small,.tileLabel:after{display:none}
+}
+@media(max-width:820px),(max-height:520px){
+  .comparing #compareHead,.comparing #compareTools{padding:8px 10px;gap:8px}
+  #compareHead h2{font-size:12px;margin-right:auto}
+  #compareHead button{font-size:10px;padding:6px}
+  #compareHint,#compareSource{display:none}
+  .tileLabel{font-size:11px;gap:5px}
+  .motionTile[aria-pressed=true] .tileLabel:after{content:"✓"}
+}
+@media(max-width:560px){
+  #compareTools .prow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px}
+  #compareTools .prow input[type=range]{grid-column:1;grid-row:2;width:100%}
+  #compareTools .ml-number-wrap{grid-column:2;grid-row:1/3}
+}
 #vidInfo{overflow-wrap:anywhere}
 .pslist{margin-top:8px;display:flex;flex-direction:column;gap:4px}
 .pslist:empty::before{content:"まだ保存した設定はありません";display:block;color:var(--dim,#777);font:11px var(--mono);padding:6px 2px}
@@ -161,12 +208,19 @@ textarea:focus,select:focus,input[type=text]:focus{outline:none;border-color:var
     <p class="wb-rail-note">ソース → ルック → 調整<br>素材はサーバーに送信されません。</p>
   </aside>
   <div id="stageWrap">
+    <div id="compareHead">
+      <h2>色の動きを比較</h2><span id="compareSource"></span>
+      <button class="wb-button" id="compareUpload">素材を読み込む</button>
+      <button class="wb-button" id="compareClose">編集に戻る</button>
+    </div>
     <div class="wb-stage-head"><span id="canvasLabel">COMPOSITION / TYPE</span><span data-ml-live>LIVE PREVIEW <i></i></span></div>
     <div id="stage">
       <canvas id="view" aria-label="作品のプレビュー"></canvas>
+      <div id="compareGrid" role="group" aria-label="編集に使う動きを選択"></div>
       <div id="mediaEmpty" hidden><span class="wb-empty-icon">↥</span><h2>素材から、つくる。</h2><p>画像や動画を読み込んで<br>色とブラーを重ねます。</p><button class="wb-button wb-primary" id="emptyUpload">素材を読み込む</button><small>PNG / JPG / SVG · MP4 / WebM / MOV</small></div>
       <div id="meta"></div>
     </div>
+    <div id="compareTools"><span id="compareHint">動きを選ぶと編集に戻ります</span></div>
     <div id="bar">
       <button id="play" title="再生 / 停止（Space）">❚❚</button>
       <div id="tcode"><b id="tlabel">0:00:00:00</b><span id="tcEnd">/ 0:00:06:00</span></div>
@@ -249,6 +303,7 @@ textarea:focus,select:focus,input[type=text]:focus{outline:none;border-color:var
           <button data-v="palette">今の配色</button>
         </div>
         <div id="colorControls" hidden>
+          <div class="prow"><span>動き方</span><select id="colorPattern"></select><button class="btn" id="compareMotions">6種を比較</button></div>
           <div class="prow"><span>波の回数</span><input type="range" id="colorCycles" min="1" max="16" step="1"><span class="pv"></span></div>
           <div class="prow"><span>変化の強さ</span><input type="range" id="colorDepth" min="0" max="100" step="1"><span class="pv"></span></div>
           <div class="hint" id="cycleHint"></div>
@@ -436,11 +491,16 @@ const FONTS = [
   {id:"dela", name:"Dela Gothic One（和文）", family:"Dela Gothic One", weight:400, wide:1, fixedWeight:true},
   {id:"system", name:"システム（Helvetica系）", family:"Helvetica Neue, Arial, sans-serif", weight:900, wide:1},
 ];
+// 順序はシェーダーの u_pattern と比較グリッドで共通。保存するのは名前。
+const COLOR_PATTERNS=[
+  ["rise","下 → 上"],["fall","上 → 下"],["slide","左 → 右"],
+  ["ripple","波紋"],["contour","明暗の境目"],["drift","熱のゆらぎ"]
+];
 const DEFAULTS = {
   src:"text", text:"AFTER\nGLOW", font:"archivo", weight:800, stretch:128, track:0, lead:84, skew:0,
   pattern:"stripes", pdens:12, pthick:42, pangle:0, invert:false,
   vfx:"map", ivfx:"heat", layoutPreset:"u19-qualifier", layout:null, adobeKit:"yhz3hqi",
-  colorMode:"off", colorCycles:4, colorDepth:90,
+  colorMode:"off", colorPattern:"rise", colorCycles:4, colorDepth:90,
   fit:82, posy:0, cover:true, lo:0, hi:1, partial:false, pdir:"up", pth:0.55, pfe:0.04,
   sMode:"seq", sMethod:"split", sAmount:1.25, sSteps:3, sTrans:0.18, sKeep:true, sSeed:"11", goo:0,
   minB:3, maxB:32, curve:1.8, aniso:1.8, szAdapt:1, mszAdapt:0,
@@ -453,14 +513,17 @@ const DEFAULTS = {
 
 /* ---------- state ---------- */
 const LSKEY = "motion-lab:heatmap-blur:v1";
+const entryParams=new URLSearchParams(location.search);
+const compareEntry=entryParams.get("workspace")==="media"&&entryParams.get("compare")==="1";
 let S = load();
 function clone(o){return JSON.parse(JSON.stringify(o))}
 function load(){
   let s=null; try{ s = JSON.parse(localStorage.getItem(LSKEY)||"null"); }catch(e){}
+  // 比較の直リンクは編集途中の反転・キーフレーム等を持ち込まず、読み込みだけでは保存もしない。
+  if(compareEntry) return Object.assign(normalizeState(null),{src:"image",ivfx:"map",colorMode:"thermal"});
   const d = normalizeState(s);
-  const query=new URLSearchParams(location.search);
-  if(query.get("workspace")==="media"&&query.get("motion")==="thermal"){
-    d.colorMode="thermal"; d.colorDepth=DEFAULTS.colorDepth; d.colorCycles=cyclesForDuration(d.len);
+  if(entryParams.get("workspace")==="media"&&entryParams.get("motion")==="thermal"){
+    d.colorMode="thermal"; d.colorPattern="rise"; d.colorDepth=DEFAULTS.colorDepth; d.colorCycles=cyclesForDuration(d.len);
   }
   if(d.src==="image"||d.src==="video") d.src="text"; // 画像・動画そのものは保存されないので、開き直したときはテキストに戻す
   return d;
@@ -469,6 +532,7 @@ function normalizeState(s){
   const d = clone(DEFAULTS); d.stops = clone(PALETTES[d.palette]);
   if(s&&typeof s==="object") Object.assign(d, clone(s));
   if(!["off","thermal","palette"].includes(d.colorMode)) d.colorMode="off";
+  if(!COLOR_PATTERNS.some(([key])=>key===d.colorPattern)) d.colorPattern=DEFAULTS.colorPattern;
   d.colorCycles=Number.isFinite(+d.colorCycles)?Math.max(1,Math.round(d.colorCycles)):DEFAULTS.colorCycles;
   d.colorDepth=Number.isFinite(+d.colorDepth)?Math.min(100,Math.max(0,+d.colorDepth)):DEFAULTS.colorDepth;
   d.maxB=Math.min(80,d.maxB); d.minB=Math.min(40,d.minB);
@@ -533,6 +597,9 @@ uniform float u_sig[${NLV}];
 uniform vec2 u_pt[4]; uniform float u_val[4]; uniform float u_aspect, u_pow;
 uniform float u_minB,u_maxB,u_curve, u_gain,u_gamma,u_phase; uniform int u_wrap;
 uniform float u_colorAngle, u_colorDepth; uniform int u_thermal;
+uniform int u_pattern;
+uniform float u_cycle;
+uniform vec2 u_tileOrigin;
 uniform float u_grain,u_gsize,u_gseed; uniform vec2 u_res; uniform int u_mode, u_alpha, u_direct, u_bgon; uniform vec3 u_bgcol;
 // 背景色：配色は黒から立ち上がる＝光そのもの、として背景色の上に足す（縁のにじみが背景に溶ける）
 vec3 onBg(vec3 col,float I){ return u_bgon==1 ? col+u_bgcol*(1.-clamp(I*7.,0.,1.)) : col; }
@@ -596,14 +663,30 @@ float pointMap(vec2 uv){
   for(int i=0;i<4;i++){ vec2 q=vec2(u_pt[i].x*u_aspect,u_pt[i].y); float w=1./pow(length(p-q)+.035,u_pow); ws+=w; vs+=w*u_val[i]; }
   return vs/ws; }
 float blurMap(vec2 uv){ return u_flame==1?flameMap(uv):pointMap(uv); }
-// 明るさで波の位置・強さをずらす。暗部を冷たいまま残し、形や透過の判定には元の I を使う。
-vec3 heatColor(float I){
+// 動かすのは配色の参照位置だけ。輪郭・元の映像・アルファはどの案でも同じ。
+float colorWave(vec2 p,float tone){
+  vec2 q=p*vec2(u_aspect,1.);
+  if(u_pattern==3){ // 等速の同心円。縦長でも横長でも真円を保つ。
+    return cos(10.*length(q)+.7*(tone-.5)-u_cycle);
+  }
+  if(u_pattern==4){ // 中間調を起点に、等輝度線に沿って明部と暗部の両側へ広がる。
+    float ring=13.*abs(tone-.48)-u_colorAngle;
+    return .78*cos(ring)+.22*cos(2.*ring);
+  }
+  // 周期の違う2つの円をたどってノイズを読む。乱数や直前のフレームに依存しない。
+  vec2 orbit=vec2(cos(u_cycle),sin(u_cycle));
+  float cloud=vn3(vec3(q*3.2+.78*orbit,1.4+.55*orbit.y));
+  float detail=vn3(vec3(q*7.1-.45*orbit.yx,3.2+.55*sin(2.*u_cycle)));
+  return sin(6.*(cloud-.5)+2.3*(detail-.5)+.7*(tone-.5)-u_cycle);
+}
+vec3 heatColor(float I,float tone){
   float t=I;
   if(u_colorDepth>0.){
     vec2 p=v_uv-.5;
+    if(u_pattern==1) p.y=-p.y;
+    if(u_pattern==2) p=p.yx;
     float bend=.23*sin(5.*p.x*u_aspect+u_colorAngle)+.8*(I-.5);
-    float wave=sin(4.8*p.y+bend-u_colorAngle);
-    // 明暗が近い2点も、波の傾きが最大になる瞬間に同じ色に潰れないようにする。
+    float wave=u_pattern<3?sin(4.8*p.y+bend-u_colorAngle):colorWave(p,tone);
     float heat=.50+.50*(I-.5)+.40*wave;
     if(heat>.85) heat=.85+.15*(1.-exp(-((heat-.85)/.15)));
     t=mix(I,heat,u_colorDepth*smoothstep(.015,.4,I));
@@ -618,7 +701,7 @@ vec3 heatColor(float I){
 void main(){
   if(u_direct==1){ // 動画：グラデーションマップだけ（ブラー・グレインなし）
     float I=pow(clamp(texture(L0,v_uv).r*u_gain,0.,1.),u_gamma);
-    vec3 col=heatColor(I);
+    vec3 col=heatColor(I,I);
     if(u_alpha==0) col=onBg(col,I);
     if(u_partial==1){ // しきい値の片側だけ配色、反対側は元の動画の色
       float tc=clamp(I+u_phase,0.,1.); float k=smoothstep(u_pth-u_pfe-1e-4,u_pth+u_pfe+1e-4,tc); if(u_pdir<0.) k=1.-k;
@@ -645,10 +728,12 @@ void main(){
   I=clamp(I*u_gain,0.,1.); I=pow(I,u_gamma);
   // Add Grain：明部〜中間に乗る粒子（背景の黒は黒のまま）
   // 粒は格子が出ないよう、セル内ランダム＋ピクセルノイズの混合。暗部〜中間はほぼ滑らかなまま
-  vec2 gp=gl_FragCoord.xy/u_gsize+u_gseed*vec2(37.13,11.71);
-  float n=mix(hash(floor(gp)),hash(gl_FragCoord.xy+u_gseed*91.7),.45)-.5;
+  float tone=I;
+  vec2 pixel=gl_FragCoord.xy-u_tileOrigin;
+  vec2 gp=pixel/u_gsize+u_gseed*vec2(37.13,11.71);
+  float n=mix(hash(floor(gp)),hash(pixel+u_gseed*91.7),.45)-.5;
   I=clamp(I+n*u_grain*1.4*smoothstep(.5,.95,I),0.,1.);
-  vec3 col=heatColor(I);
+  vec3 col=heatColor(I,tone);
   if(u_partial==1){ // 動画＋ブラー：ぼけた明るさで「熱い側」を決め、反対側はくっきりした元の動画の色
     if(u_alpha==0) col=onBg(col,I);
     float tc=clamp(I+u_phase,0.,1.); float kk=smoothstep(u_pth-u_pfe-1e-4,u_pth+u_pfe+1e-4,tc); if(u_pdir<0.) kk=1.-kk;
@@ -1119,13 +1204,16 @@ function pointsAt(t){
 
 /* ---------- render ---------- */
 let dirtySrc=true, dirtyLUT=true, playing=true, playhead=0, lastNow=performance.now(), recording=null, forceQ=null;
+let comparing=false, gridLayout=null, demoImage=null;
 const MP4={ok:false}; // H.264 を WebCodecs で書き出せるか（起動時に確認）
 function outSize(){ const [w,h]=S.size.split("x").map(Number); return [w,h]; }
 function render(t, q){
   applyKeys(t);
   const [OW,OH]=outSize(); const qq=q||forceQ||parseFloat(S.q);
-  const W=Math.round(OW*qq), H=Math.round(OH*qq);
-  if(view.width!==W||view.height!==H){ view.width=W; view.height=H; }
+  const grid=comparing&&!recording&&!q?comparisonLayout(OW/OH):null;
+  const W=grid?grid.w:Math.round(OW*qq), H=grid?grid.h:Math.round(OH*qq);
+  const width=grid?grid.width:W, height=grid?grid.height:H;
+  if(view.width!==width||view.height!==height){ view.width=width; view.height=height; }
   if(W!==RW||H!==RH){ ensureTargets(W,H); dirtySrc=true; }
   const sv=stretchAt(t), te=trackAt(t), sk=sv.map(x=>x.toFixed(3)).join(",")+"|"+te.toFixed(3);
   if(sk!==lastSK){ lastSK=sk; curStretch=sv; curTrackEnv=te; dirtySrc=true; }
@@ -1146,16 +1234,26 @@ function render(t, q){
   gl.uniform1f(P.u.u_aspect,W/H); gl.uniform1f(P.u.u_pow,S.blend);
   gl.uniform1f(P.u.u_minB,S.minB); gl.uniform1f(P.u.u_maxB,Math.max(S.minB,S.maxB)); gl.uniform1f(P.u.u_curve,S.curve);
   gl.uniform1f(P.u.u_gain,S.gain); gl.uniform1f(P.u.u_gamma,S.gamma); gl.uniform1f(P.u.u_phase,S.phase); gl.uniform1i(P.u.u_wrap,S.wrap?1:0);
-  gl.uniform1f(P.u.u_colorAngle,colorAngle(t));
+  const phase=2*Math.PI*((t/totalDur()*S.colorCycles)%1);
+  gl.uniform1f(P.u.u_cycle,phase);
+  gl.uniform1f(P.u.u_colorAngle,phase-.56*Math.sin(phase));
   gl.uniform1f(P.u.u_colorDepth,isMedia()&&S.colorMode!=="off"?S.colorDepth/100:0);
   gl.uniform1i(P.u.u_thermal,thermalMode()?1:0);
   const fps=30; const frame=Math.floor(t*fps);
   gl.uniform1f(P.u.u_grain,S.grain); gl.uniform1f(P.u.u_gsize,S.gsize*(H/1080)); gl.uniform1f(P.u.u_gseed,S.gmove?(frame%997):0);
   gl.uniform1i(P.u.u_direct,mapOnly()?1:0);
-  gl.uniform2f(P.u.u_res,W,H); gl.uniform1i(P.u.u_mode,(S.showMap&&!recording)?1:0); gl.uniform1i(P.u.u_alpha,S.bg==="alpha"&&(!recording||recording.alpha)?1:0);
+  gl.uniform2f(P.u.u_res,W,H); gl.uniform1i(P.u.u_mode,(S.showMap&&!recording&&!grid)?1:0); gl.uniform1i(P.u.u_alpha,S.bg==="alpha"&&(!recording||recording.alpha)?1:0);
   gl.uniform1i(P.u.u_bgon,S.bg==="color"?1:0); gl.uniform3fv(P.u.u_bgcol,new Float32Array(hex2rgb(S.bgColor).map(v=>v/255)));
-  gl.clearColor(0,0,0,0); gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.viewport(0,0,W,H); gl.clear(gl.COLOR_BUFFER_BIT);
-  drawTo(null,W,H);
+  gl.clearColor(0,0,0,0); gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.clear(gl.COLOR_BUFFER_BIT);
+  // 動画のデコード・マスク・ブラーは1コマにつき1回。同じテクスチャで合成だけを描き分ける。
+  function compose(index,x,y){
+    gl.uniform1i(P.u.u_pattern,index);
+    gl.uniform2f(P.u.u_tileOrigin,x,y);
+    gl.viewport(x,y,W,H);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+  }
+  if(grid) grid.origins.forEach(([x,y],i)=>compose(i,x,y));
+  else compose(COLOR_PATTERNS.findIndex(([key])=>key===S.colorPattern),0,0);
   syncKfUI(); // キーで動いた値をスライダーに反映
 }
 /* ---------- キーフレーム ---------- */
@@ -1401,11 +1499,6 @@ function totalDur(){
   return S.src==="video"&&userVideo&&Number.isFinite(userVideo.duration)?Math.min(S.len,userVideo.duration):S.len;
 }
 function cyclesForDuration(seconds){ return Math.max(1,Math.round(seconds/1.6)); }
-// プレビューも書き出しも再生位置だけから計算。尺の中で整数回巡り、ループ境界で速度もつなぐ。
-function colorAngle(t){
-  const phase=2*Math.PI*((t/totalDur()*S.colorCycles)%1);
-  return phase-.56*Math.sin(phase);
-}
 function loop(now){
   requestAnimationFrame(loop); // 描画で例外が出てもループは止めない
   const dt=(now-lastNow)/1000; lastNow=now;
@@ -1467,6 +1560,107 @@ function bindSeg(id,key,after){
 const setSrcSeg=bindSeg("srcSeg","src",()=>updateSrcUI(true));
 $("colorModes").querySelector("i").style.background=rampCSS(THERMAL_STOPS);
 const setColorMode=bindSeg("colorModes","colorMode",syncColorMode);
+/* ---------- 色の動きの比較 ---------- */
+for(const [i,[key,name]] of COLOR_PATTERNS.entries()){
+  $("colorPattern").add(new Option(name,key));
+  const button=document.createElement("button");
+  button.className="motionTile"; button.dataset.pattern=key;
+  button.innerHTML=`<span class="tileArt"></span><span class="tileLabel"><small>0${i+1}</small>${name}</span>`;
+  button.setAttribute("aria-label",name+"を選んで編集");
+  button.onclick=()=>{ setComparison(false); selectPattern(key); };
+  $("compareGrid").append(button);
+}
+function selectPattern(key){
+  if(S.colorPattern===key) return;
+  S.colorPattern=key;
+  syncPattern(); changed("colorPattern");
+}
+function syncPattern(){
+  $("colorPattern").value=S.colorPattern;
+  for(const button of $("compareGrid").children){
+    button.setAttribute("aria-pressed",String(button.dataset.pattern===S.colorPattern));
+  }
+  const source=S.src==="video"?"動画":userImage===demoImage?"サンプル":"画像";
+  $("compareSource").textContent=source+"　/　"+(thermalMode()?"サーモ":S.palette);
+}
+$("colorPattern").onchange=e=>selectPattern(e.target.value);
+$("compareMotions").onclick=()=>setComparison(true);
+$("compareClose").onclick=()=>setComparison(false);
+$("compareUpload").onclick=()=>$("fileMedia").click();
+function setComparison(on){
+  if(recording||on===comparing) return;
+  if(on&&S.src==="video"&&!userVideo) return $("fileMedia").click();
+  if(on&&S.src==="image"&&!userImage){
+    demoImage=makeMotionSample();
+    userImage=demoImage; userImageAlpha=false; dirtySrc=true;
+    $("mediaEmpty").hidden=true;
+  }
+  comparing=on; gridLayout=null;
+  document.body.classList.toggle("comparing",on);
+  // 元のスライダーを移動し、数値入力と取り消しも編集画面と共用する。
+  for(const id of ["colorCycles","colorDepth"]){
+    const row=$(id).parentElement;
+    if(on) $("compareTools").append(row);
+    else $("cycleHint").before(row);
+  }
+  syncPattern();
+  if(on) $("compareClose").focus({preventScroll:true});
+  else $("compareMotions").focus({preventScroll:true});
+}
+new ResizeObserver(()=>{ gridLayout=null; }).observe($("stage"));
+function comparisonLayout(aspect){
+  if(gridLayout?.aspect===aspect) return gridLayout;
+  const sw=$("stage").clientWidth, sh=$("stage").clientHeight;
+  const gap=sw<700?10:20, cap=sh<460?24:34;
+  // 縦長の素材や狭い画面でも6案すべてが収まる中で一番大きい配置を使う。
+  let columns=3, rows=2, scale=1;
+  for(const n of [3,2,6]){
+    const m=COLOR_PATTERNS.length/n;
+    const maxW=(sw-gap*(n+1))/n, maxH=(sh-gap*(m+1))/m-cap;
+    const fit=Math.min(maxW/aspect,maxH,640/Math.max(1,aspect));
+    if(fit>scale){ columns=n; rows=m; scale=fit; }
+  }
+  const w=Math.max(1,Math.floor(scale*aspect)), h=Math.max(1,Math.floor(scale));
+  const width=columns*(w+gap)-gap, height=rows*(h+cap+gap)-gap;
+  const style=$("compareGrid").style;
+  style.gridTemplateColumns=`repeat(${columns},${w}px)`;
+  style.gridTemplateRows=`repeat(${rows},${h+cap}px)`;
+  style.gap=gap+"px"; style.setProperty("--cap",cap+"px");
+  // DOM は左上、WebGL は左下が原点。
+  const origins=COLOR_PATTERNS.map((_,i)=>[(i%columns)*(w+gap),height-h-Math.floor(i/columns)*(h+cap+gap)]);
+  return gridLayout={aspect,w,h,width,height,origins};
+}
+
+// デモ用の無彩色の立体。8の字の軌道に沿って球を掃引し、手前の面の法線で陰影を付ける。
+// 静止画として一度だけ生成するので、動きの差は配色だけに現れる。
+function makeMotionSample(){
+  const c=document.createElement("canvas"), w=c.width=1280, h=c.height=720;
+  const depth=new Float32Array(w*h), r=96;
+  for(let k=0;k<960;k++){
+    const a=k*Math.PI/480, x0=w/2+420*Math.cos(a), y0=h/2+165*Math.sin(2*a)-55*Math.cos(a);
+    const z0=180+126*Math.sin(a);
+    for(let y=Math.ceil(y0-r);y<=y0+r;y++){
+      const rr=r*r-(y-y0)**2, span=Math.sqrt(rr);
+      for(let x=Math.ceil(x0-span);x<=x0+span;x++){
+        const i=y*w+x;
+        depth[i]=Math.max(depth[i],z0+Math.sqrt(Math.max(0,rr-(x-x0)**2)));
+      }
+    }
+  }
+  const ctx=c.getContext("2d"), img=ctx.createImageData(w,h);
+  for(let i=0;i<depth.length;i++){
+    img.data[i*4+3]=255;
+    if(!depth[i]) continue;
+    const x=(depth[i-2]-depth[i+2])/4, y=(depth[i-2*w]-depth[i+2*w])/4;
+    const nz=1/Math.sqrt(1+x*x+y*y);
+    const light=(.44-.36*x-.82*y)*nz;
+    const shine=Math.max(0,(.8-.24*x-.55*y)*nz)**22;
+    const value=(.42+.32*light+.23*shine+.15*(1-nz))*Math.min(1,depth[i]/195);
+    img.data.fill(255*value,i*4,i*4+3);
+  }
+  ctx.putImageData(img,0,0);
+  return c;
+}
 function syncColorTiming(){
   const duration=totalDur();
   const cycles=$("colorCycles");
@@ -1478,6 +1672,7 @@ function syncColorTiming(){
 }
 function syncColorMode(){
   setColorMode();
+  syncPattern();
   $("colorModes").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v===S.colorMode)));
   $("colorControls").hidden=S.colorMode==="off";
   syncColorTiming();
@@ -1518,6 +1713,7 @@ $("bgColor").addEventListener("input",()=>{ S.bgColor=$("bgColor").value; if(S.b
 bindSeg("qSeg","q");
 function updateSrcUI(fromUser){
   const media=S.src==="image"||S.src==="video";
+  if(comparing&&(!media||S.colorMode==="off")) setComparison(false);
   $("srcText").classList.toggle("hide",S.src!=="text"); $("secStretch").classList.toggle("hide",!hasLetters());
   $("srcLayout").classList.toggle("hide",S.src!=="layout"); $("fitRow").classList.toggle("hide",S.src==="layout"); $("szRow").classList.toggle("hide",S.src!=="layout"); $("mszRow").classList.toggle("hide",!media); $("posyRow").classList.toggle("hide",S.src==="layout");
   if(S.src==="layout"){ buildStretchPlan(); document.fonts.load('400 18px "Noto Sans JP"',"予選").then(()=>{ fontsChanged(); }).catch(()=>{}); } $("srcPattern").classList.toggle("hide",S.src!=="pattern");
@@ -1826,7 +2022,7 @@ addEventListener("keydown",e=>{
     case "End": e.preventDefault(); seekTo(totalDur()); break;
     case "Delete": case "Backspace": if(SEL.size){ e.preventDefault(); deleteSelected(); } break;
     case "F9": e.preventDefault(); setEase("smooth"); break;
-    case "Escape": if(SEL.size){ SEL.clear(); drawKeys(); } break;
+    case "Escape": if(comparing) setComparison(false); else if(SEL.size){ SEL.clear(); drawKeys(); } break;
   }
 });
 
@@ -2179,6 +2375,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   if(entry==='media'&&!isMedia())chooseSource('image');
   else if(entry==='type'&&!hasLetters())chooseSource('text');
   syncShell();
+  if(compareEntry) setComparison(true);
   // Also catch original preset imports, undo shortcuts and asynchronous media imports.
   document.addEventListener('input',()=>queueMicrotask(syncShell));
   document.addEventListener('change',()=>queueMicrotask(syncShell));
