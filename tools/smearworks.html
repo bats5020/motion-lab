@@ -154,6 +154,7 @@ button.danger.armed{background:#c62828;border-color:#c62828;color:#fff}
       <button type="button" data-aspect="orig">元画像</button>
     </div>
     <div class="ctl"><div class="top"><label for="zoom">拡大</label><output data-o="zoom"></output></div><input id="zoom" type="range" min="1" max="4" step="0.01" data-k="zoom"></div>
+    <button type="button" id="centerPhoto" title="拡大率や加工を変えずに写真だけを中央に戻す">写真を中央に戻す</button>
   </section>
 
   <section>
@@ -229,23 +230,32 @@ precision highp float;
 in vec2 vUv; out vec4 o;
 uniform vec2 uRes;
 const vec3 LUMA = vec3(.2126,.7152,.0722);
+bool outside(vec2 uv){ return any(lessThan(uv, vec2(0.))) || any(greaterThan(uv, vec2(1.))); }
+// ブラー中心が枠の外にあるときも、枠の反対側や端の色を拾わない。
+vec3 sampleBlackBorder(sampler2D tex, vec2 uv){
+  vec3 rgb = texture(tex, uv).rgb;
+  return outside(uv) ? vec3(0.) : rgb;
+}
 float hash(vec2 p){ vec3 p3 = fract(vec3(p.xyx)*.1031); p3 += dot(p3, p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
 `;
 /* 残像は vec3 で一括計算すると丸めで白黒の階調が変わるため、白黒用は従来どおり float でコンパイル。 */
-const echoShader = (type, channels) => `uniform sampler2D uIn; uniform vec2 uC; uniform float uE, uK, uF0, uF1;
+const echoShader = (type, channels, sample = 'texture') => `uniform sampler2D uIn; uniform vec2 uC; uniform float uE, uK, uF0, uF1;
 void main(){
   vec2 p = vUv*uRes, d = p - uC*uRes;
   float w = smoothstep(uF0, uF1, length(d)/uRes.x);
   ${type} b = texture(uIn, vUv).${channels};
   vec2 q = uC*uRes + d/vec2(uK, 1. + (uK - 1.)*.5);
-  ${type} g = texture(uIn, q/uRes).${channels};
+  ${type} g = ${sample}(uIn, q/uRes).${channels};
   o = vec4(vec3(b*(1. - uE*w) + g*uE*w), 1.);
 }`;
 const FS = {
   /* 1) カラーは補正なしから始める。白黒は従来のトーンカーブ */
   tone: `uniform sampler2D uTex; uniform vec4 uCrop; uniform float uCon, uLift, uColor;
 void main(){
-  vec3 rgb = texture(uTex, uCrop.xy + vUv*uCrop.zw).rgb;
+  vec2 uv = uCrop.xy + vUv*uCrop.zw;
+  vec3 rgb = texture(uTex, uv).rgb;
+  // 写真の外はトーン補正の影響を受けない黒。ブラー・残像・色面はその上に重ねる。
+  if(outside(uv)){ o = vec4(0., 0., 0., 1.); return; }
   if(uColor > .5){ o = vec4(clamp((rgb - .5)*uCon + uLift, 0., 1.), 1.); return; }
   float l = dot(rgb, LUMA);
   l = pow(clamp((l - .5)*uCon + uLift, 0., 1.), 1.15);
@@ -262,13 +272,15 @@ void main(){
   for(int i=0;i<48;i++){
     float t = (float(i) + j)/48.;
     vec2 q = uC*uRes + d*vec2(1. - uS*w*t, 1. - uS*uSy*w*t);
-    a += texture(uIn, q/uRes).rgb;
+    a += sampleBlackBorder(uIn, q/uRes);
   }
   o = vec4(a/48., 1.);
 }`,
   /* 3) 残像：中心から拡大したコピーを混ぜる（目鼻が二重に） */
   echo: echoShader('float', 'r'),
   echoColor: echoShader('vec3', 'rgb'),
+  // 範囲判定を同じシェーダーに入れると通常時の白黒の丸めが変わる。
+  echoOutside: echoShader('vec3', 'rgb', 'sampleBlackBorder'),
   /* 4) 楕円の外を色面（単色 or Thermal Flow互換グラデーション）＋粒子＋枠 */
   final: `uniform sampler2D uIn, uSrc, uLut; uniform vec4 uCrop; uniform vec3 uCol; uniform vec4 uEl;
 uniform float uS0, uS1, uHl, uGrain, uFrame, uFlip, uOrig, uSeed, uColor, uOverlay, uLutInset;
@@ -318,7 +330,9 @@ float gradT(vec2 uv, float b){
 }
 void main(){
   vec2 uv = uFlip > .5 ? vec2(vUv.x, 1.-vUv.y) : vUv;
-  if(uOrig > .5){ o = vec4(texture(uSrc, uCrop.xy + uv*uCrop.zw).rgb, 1.); return; }
+  if(uOrig > .5){
+    o = vec4(sampleBlackBorder(uSrc, uCrop.xy + uv*uCrop.zw), 1.); return;
+  }
   vec2 pc = uv*uRes;
   vec3 c = texture(uIn, uv).rgb;
   if(uOverlay > .5){
@@ -374,7 +388,7 @@ function setU(prog, vals){
     else gl.uniform4f(loc, v[0], v[1], v[2], v[3]);
   }
 }
-function texParams(min){ gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, min || gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT); }
+function texParams(min){ gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, min || gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
 function target(w, h, half){
   const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.texImage2D(gl.TEXTURE_2D, 0, half ? gl.RGBA16F : gl.RGBA8, w, h, 0, gl.RGBA, half ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null); texParams();
@@ -392,7 +406,6 @@ function upload(img){
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, img);
   gl.generateMipmap(gl.TEXTURE_2D); texParams(gl.LINEAR_MIPMAP_LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   srcW = img.width; srcH = img.height;
 }
 
@@ -414,7 +427,7 @@ function cropRect(){
   let cw = 1, ch = 1;
   if(Ao > As) ch = As/Ao; else cw = Ao/As;
   cw /= S.zoom; ch /= S.zoom;
-  S.ox = Math.min(1 - cw/2, Math.max(cw/2, S.ox)); S.oy = Math.min(1 - ch/2, Math.max(ch/2, S.oy));
+  // 枠の中心にある元画像上の座標を、画像外も含めてズーム・比率変更時に維持する。
   return [S.ox - cw/2, S.oy - ch/2, cw, ch];
 }
 const outAspect = () => { const r = cropRect(); return (r[2]*srcW)/(r[3]*srcH); };
@@ -550,7 +563,8 @@ function run(set, out, opts = {}){
   const uColor = S.photo === 'color' ? 1 : 0;
   pass(P.tone, set.A, {uRes:res, uTex:src, uCrop:crop, uColor, uCon:S[finishKey('con')], uLift:S[finishKey('lift')]});
   pass(P.zoom, set.B, {uRes:res, uIn:set.A.tex, uC:C, uS:S.blur, uSy:1 - S.flat, uF0:f0, uF1:f1});
-  pass(uColor ? P.echoColor : P.echo, set.A, {uRes:res, uIn:set.B.tex, uC:C, uE:S.echo, uK:1 + S.echo*.4, uF0:f0, uF1:f1});
+  const echo = C.some(v => v < 0 || v > 1) ? P.echoOutside : uColor ? P.echoColor : P.echo;
+  pass(echo, set.A, {uRes:res, uIn:set.B.tex, uC:C, uE:S.echo, uK:1 + S.echo*.4, uF0:f0, uF1:f1});
   pass(P.final, out, {uRes:res, uIn:set.A.tex, uSrc:src, uCrop:crop, uCol:hex3(S.col), uEl:[S.ex, S.ey, S.erx, S.ery],
     ...gradU(), uLut:lutTex, uColor, uOverlay:S.overlay ? 1 : 0,
     uS0:1 - S.soft*.6, uS1:1 + S.soft*.45, uHl:S[highlightKey()]*.8,
@@ -621,11 +635,11 @@ ov.addEventListener('pointerdown', e => {
 ov.addEventListener('pointermove', e => { if(drag) move(e); });
 const end = () => { if(drag){ drag = null; dragging = false; ov.classList.remove('dragging'); sync(); schedule(); } };
 ov.addEventListener('pointerup', end); ov.addEventListener('pointercancel', end);
-ov.addEventListener('wheel', e => { e.preventDefault(); S.zoom = Math.min(4, Math.max(1, S.zoom*Math.exp(-e.deltaY*.0015))); cropRect(); sync(); schedule(); }, {passive:false});
+ov.addEventListener('wheel', e => { e.preventDefault(); S.zoom = Math.min(4, Math.max(1, S.zoom*Math.exp(-e.deltaY*.0015))); sync(); schedule(); }, {passive:false});
 function move(e){
   const [u, v] = uvOf(e), cl = x => Math.min(1.1, Math.max(-.1, x));
   const k = drag.key;
-  if(k === 'pan'){ S.ox = drag.ox - (u - drag.u0)*drag.crop[2]; S.oy = drag.oy - (v - drag.v0)*drag.crop[3]; cropRect(); }
+  if(k === 'pan'){ S.ox = drag.ox - (u - drag.u0)*drag.crop[2]; S.oy = drag.oy - (v - drag.v0)*drag.crop[3]; }
   else if(k === 'center'){ S.cx = cl(u); S.cy = cl(v); }
   else if(k === 'ec'){ S.ex = cl(u); S.ey = cl(v); }
   else if(k === 'erx'){ S.erx = Math.max(.05, Math.abs(u - S.ex)); }
@@ -666,7 +680,6 @@ function sync(){
 }
 document.querySelectorAll('[data-k]').forEach(i => i.addEventListener('input', () => {
   S[i.dataset.k] = i.type === 'checkbox' ? i.checked : i.type === 'range' ? parseFloat(i.value) : i.value;
-  if(i.dataset.k === 'zoom') cropRect();
   sync(); schedule();
 }));
 document.querySelectorAll('.sw').forEach(b => b.addEventListener('click', () => { S.col = b.dataset.c; sync(); schedule(); }));
@@ -684,7 +697,8 @@ $('#tfLoad').addEventListener('click', () => {
     toast(g.lineShape ? '読み込みました（写真の明るさで適用。「画面の向き」でThermal Flowと同じ向き・ゆらぎになります）' : '読み込みました（写真の明るさで適用。この形は「画面の向き」では再現できません）');
   } catch(e){ toast('読み込めませんでした。Thermal Flowの共有URL（#以降を含む）を貼り付けてください'); }
 });
-document.querySelectorAll('[data-aspect]').forEach(b => b.addEventListener('click', () => { S.aspect = b.dataset.aspect; cropRect(); sync(); fit(); schedule(); }));
+document.querySelectorAll('[data-aspect]').forEach(b => b.addEventListener('click', () => { S.aspect = b.dataset.aspect; sync(); fit(); schedule(); }));
+$('#centerPhoto').addEventListener('click', () => { S.ox = S.oy = .5; schedule(); });
 document.addEventListener('pointerdown', e => { if(e.target.matches?.('input[type=range]')) sliding = true; });
 document.addEventListener('pointerup', () => { if(sliding){ sliding = false; schedule(); } });
 $('#reset').addEventListener('click', () => { const {aspect, zoom, ox, oy} = S; S = {...DEF, aspect, zoom, ox, oy}; G = JSON.parse(JSON.stringify(GRADS[0])); buildLut(G); sync(); schedule(); toast('加工を初期値に戻しました（構図はそのまま）'); });
@@ -713,7 +727,7 @@ function applyPreset(p){
     if(i < 0){ GRADS.push(clone(p.grad)); i = GRADS.length - 1; }
     S.gi = i; G = clone(p.grad);
   } else { S.gi = 0; G = clone(GRADS[0]); }
-  buildLut(G); cropRect(); sync(); fit(); schedule();
+  buildLut(G); sync(); fit(); schedule();
 }
 const esc = t => String(t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function renderPresets(selected){
@@ -818,7 +832,7 @@ function useImage(img, opts = {}){
 /* ML_KEYBOARD_END */
   upload(im);
   Object.assign(S, {zoom:1, ox:.5, oy:.5}, opts);
-  cropRect(); sync(); fit(); schedule();
+  sync(); fit(); schedule();
 }
 function load(f){
   if(!f || !f.type.startsWith('image/')){ toast('画像ファイルを選んでください（JPG / PNG / WebP）'); return; }
@@ -900,7 +914,7 @@ window.MLMaterialModel={
     const savedChanged=JSON.stringify(presets)!==JSON.stringify(s.presets);
     S=clone(s.values);G=clone(s.gradient);GRADS=clone(s.gradients);presets=clone(s.presets);
     drag=null;dragging=false;sliding=false;ov.classList.remove('dragging');
-    buildLut(G);cropRect();sync();fit();schedule();
+    buildLut(G);sync();fit();schedule();
     if(savedChanged)storePresets();renderPresets(s.presetSelection);
     $('#presetName').value=s.presetName;updateSaveLabel();
   },
@@ -910,7 +924,7 @@ window.MLMaterialModel={
     const scale=key&&!['zoom','con'].includes(key)||gradientKey==='off'?100:1;
     const suffix=scale===100?'%':key==='zoom'||key==='con'||gradientKey==='spread'?'×':gradientKey==='ang'?'°':'';
     return {range,readout:document.querySelector(`output[data-o="${range.id}"]`),scale,suffix,label:range.getAttribute('aria-label')||document.querySelector(`label[for="${range.id}"]`)?.textContent||range.id,
-      getValue:()=>key?S[range.dataset.k]:G[gradientKey],setValue:v=>{if(key)S[range.dataset.k]=v;else G[gradientKey]=v;if(key==='zoom')cropRect();sync();schedule();}};
+      getValue:()=>key?S[range.dataset.k]:G[gradientKey],setValue:v=>{if(key)S[range.dataset.k]=v;else G[gradientKey]=v;sync();schedule();}};
   })
 };
 /* ML_KEYBOARD_END */

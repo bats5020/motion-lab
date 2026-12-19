@@ -31,8 +31,8 @@ async function download(page, selector) {
 }
 
 // プレビューは再描画と同じフレームで取得。PNG は実際のダウンロードをデコードする。
-async function pixels(page, png) {
-  return page.evaluate(async base64 => {
+async function pixels(page, png, probes = []) {
+  return page.evaluate(async ({base64, probes}) => {
     let image;
     if (base64) {
       image = await createImageBitmap(await (await fetch('data:image/png;base64,' + base64)).blob());
@@ -52,9 +52,10 @@ async function pixels(page, png) {
     };
     const hash = await crypto.subtle.digest('SHA-256', data);
     return {width, height, hash:Array.from(new Uint8Array(hash)).join(','),
+      samples:probes.map(([x,y]) => rgb(x,y)),
       ramp:Array.from({length:256}, (_, i) => rgb(.9, (i+.5)/256)),
       center:rgb(.24,.47), inside:rgb(.3,.65), tail:rgb(.73,.47), bottom:rgb(.73,.82)};
-  }, png?.toString('base64'));
+  }, {base64:png?.toString('base64'), probes});
 }
 
 async function checkBoth(page, label, check) {
@@ -99,6 +100,109 @@ async function compareLegacy(page, baseline) {
   }
   await old.close();
   await page.click('#reset');
+}
+
+async function checkPan(page, range) {
+  await page.goto(url+'?photo=color&gradient=u19-vortex');
+  await loadBars(page);
+  await page.click('[data-aspect=orig]');
+  await range('blur', 0); await range('echo', 0);
+  const state = () => page.evaluate(() => window.MLMaterialModel.capture().values);
+  const stored = () => page.evaluate(() => localStorage.getItem('smearworks.presets.v1'));
+  const originalPresets = await stored();
+  const near = (a,b) => assert.ok(Math.abs(a-b) < .002, a+' ≠ '+b);
+  const position = async (x,y) => {
+    const s = await state();
+    near(s.ox,x); near(s.oy,y);
+  };
+  const drag = async (dx, dy, handle) => {
+    const box = await page.locator('#ov').boundingBox();
+    const from = handle ? await page.locator('#ov [data-h='+handle+']').boundingBox() : box;
+    const x = from.x+from.width/2, y = from.y+from.height/2;
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    await page.mouse.move(x+dx*box.width, y+dy*box.height, {steps:4});
+    await page.mouse.up();
+    assert.equal(await page.locator('#ov.dragging').count(), 0);
+  };
+  const black = [0,0,0], red = [228,53,41], green = [26,201,130], blue = [26,66,216], yellow = [228,176,26];
+  const checkEdges = async (probes, expected, size) => {
+    const preview = await pixels(page, null, probes);
+    const png = await pixels(page, await download(page, '#export'), probes);
+    assert.deepEqual([preview.width, preview.height, png.width, png.height], size);
+    for (const p of [preview,png]) assert.deepEqual(p.samples, expected);
+    console.log('移動後の境界', size, png.samples);
+  };
+
+  // 等倍・元画像。右端と下端が枠に入る。1回のドラッグが1履歴になること。
+  await drag(-.18,-.21);
+  await position(.68,.71);
+  await page.keyboard.press('Control+z'); await position(.5,.5);
+  await page.keyboard.press('Control+Shift+z'); await position(.68,.71);
+  await checkBoth(page, '移動後のU19 Vortex', p => {
+    assert.deepEqual(p.center, green);
+    assert.notDeepEqual(p.tail, blue);
+    assert.ok(p.ramp.flat().every(v => v === 0));
+    assert.deepEqual(p.bottom, black);
+  });
+  await page.locator('#before').hover(); await page.mouse.down();
+  const before = await pixels(page);
+  await page.mouse.up();
+  assert.deepEqual([before.tail,before.bottom], [blue,black]);
+  await page.click('[data-cmode=solid]');
+  const tint = (await pixels(page)).ramp[128];
+  assert.ok(tint[0] > 180 && tint[0] < 190 && tint[1] === 0);
+  await page.uncheck('#overlay');
+  await checkEdges([[.817,.5],[.823,.5],[.5,.787],[.5,.793],[.99,.99]],
+    [blue,black,yellow,black,black], [1000,1500,1333,2000]);
+  await position(.68,.71);
+
+  // 異なる比率・2倍。ポインターが枠外に出ても移動を続け、左端と上端を露出する。
+  await page.click('[data-aspect="1:1"]');
+  await range('zoom', 2);
+  await position(.68,.71);
+  await page.click('#centerPhoto');
+  await drag(.7,0); await drag(0,.69); await drag(0,.69);
+  await position(.15,.04);
+  await checkEdges([[.197,.6],[.203,.6],[.4,.377],[.4,.383],[.9,.6]],
+    [black,red,black,red,green], [1500,1500,2000,2000]);
+  await drag(.9,0);
+  await position(-.3,.04);
+  const empty = await pixels(page);
+  assert.deepEqual([empty.center,empty.tail,empty.bottom], [black,black,black]);
+  await drag(-.9,0); await position(.15,.04);
+  await drag(0,-.69); await position(.15,.27);
+  await page.locator('#ov').hover();
+  await page.mouse.wheel(0,600);
+  await page.waitForFunction(() => document.querySelector('#zoom').value === '1');
+  await position(.15,.27);
+  await range('zoom', 2); await position(.15,.27);
+
+  await page.check('#overlay');
+  for (const [handle,x,y] of [['center','cx','cy'],['ec','ex','ey']]) {
+    const prev = await state();
+    await drag(.12,.1,handle);
+    const next = await state();
+    near(next[x],prev[x]+.12); near(next[y],prev[y]+.1);
+    assert.deepEqual(next, {...prev,[x]:next[x],[y]:next[y]});
+  }
+  await drag(.9,0);
+  const off = await state();
+  await page.click('#centerPhoto');
+  assert.deepEqual(await state(), {...off,ox:.5,oy:.5});
+  await page.keyboard.press('Control+z'); assert.deepEqual(await state(), off);
+  await page.keyboard.press('Control+Shift+z'); await position(.5,.5);
+
+  // ブラー中心を左の枠外へ。中間テクスチャを鏡映すると空白に赤や黄が現れる。
+  await page.click('[data-aspect=orig]'); await range('zoom',1);
+  await page.uncheck('#overlay');
+  await drag(.045,0);
+  await drag(-.46,-.1,'center');
+  await range('blur',1); await range('flat',1); await range('focus',0);
+  await range('echo',.45);
+  await checkEdges([[.015,.95],[.03,.08]], [black,black], [1000,1500,1333,2000]);
+  assert.equal(await stored(), originalPresets);
+  console.log('等倍・異なる比率・ズーム、四方向と斜め、枠外からの復帰、ハンドルと履歴を確認');
 }
 
 async function checkVortex(page, mode, range) {
@@ -288,6 +392,7 @@ async function checkVortex(page, mode, range) {
     await range('focus',0); await range('blur',.8); await range('flat',1); await range('echo',0);
     assert.equal((await pixels(page, await download(page, '#export'))).hash, smear);
     console.log('Before、履歴、仕上げ、プリセット再読込と旧版JSON、初期化、直リンクを確認');
+    await checkPan(page, range);
     await checkVortex(page, mode, range);
     for (const width of [1440,1024,821,390]) {
       await page.setViewportSize({width,height:800});
